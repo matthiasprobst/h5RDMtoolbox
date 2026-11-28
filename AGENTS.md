@@ -75,7 +75,7 @@ in `catalog/store_manager.py`, and adapters in `catalog/stores/` (`memory.py`,
 `sparql.py`, `hdf5.py`). Internal imports target defining modules;
 `catalog/core.py` preserves compatibility exports.
 
-Preserve Python >=3.11,<3.16 (3.15 is experimental) and existing HDF5 values, attributes, coordinates,
+Preserve Python >=3.11,<3.15 and existing HDF5 values, attributes, coordinates,
 calibration references and RDF annotations. Deliberate API changes require a
 migration entry. Keep explicit imports, four-space indentation, descriptive names
 and NumPy-style public docstrings. Keep low-level imports independent of facade

@@ -91,19 +91,18 @@ def test_ci_python_matrix_matches_package_support():
     assert workflow['jobs']['test']['runs-on'] == '${{ matrix.os }}'
     assert '3.9' not in supported
     assert '3.10' not in supported
-    assert '3.16' not in supported
+    assert '3.15' not in supported
     assert all(version in supported for version in matrix['python-version'])
     classifiers = {value.removeprefix('Programming Language :: Python :: ')
                    for value in project['classifiers']
                    if value.startswith('Programming Language :: Python :: ')}
-    assert classifiers == set(matrix['python-version']) | {'3.15'}
-    assert {entry['os'] for entry in matrix['include']} == set(matrix['os'])
-    assert all(entry['python-version'] == '3.15' and entry['experimental'] == 'true'
-               for entry in matrix['include'])
-    assert workflow['jobs']['test']['continue-on-error'] == '${{ matrix.experimental || false }}'
+    assert classifiers == set(matrix['python-version'])
+    assert all(entry.get('python-version') in supported for entry in matrix.get('include', [])
+               if 'python-version' in entry)
+    assert 'ontolutils==1.0.0b1' in project['dependencies']
     codemeta = json.loads((repository / 'codemeta.json').read_text(encoding='utf-8'))
     assert set(codemeta['programmingLanguage']) == {'Python 3'} | {
-        f'Python {version}' for version in [*matrix['python-version'], '3.15']
+        f'Python {version}' for version in matrix['python-version']
     }
 
 

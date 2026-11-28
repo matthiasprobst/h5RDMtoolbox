@@ -57,8 +57,6 @@ On Windows with CPython 3.14.0, the complete default suite passed with
 treated as errors. Live Zenodo reads and writes require explicit opt-ins; local
 metadata and credential tests run independently of the Python minor version.
 
-CPython 3.15.0 compiled all package source successfully. Full runtime validation
-is incomplete: the dependency installation required source builds for packages
-including h5py, and the local Windows environment lacks the required C++ build
-tools. Python 3.15 CI jobs are experimental and may fail without blocking the
-validated Python-version matrix. This does not establish full 3.15 support.
+An earlier CPython 3.15.0 check compiled the source, but runtime verification
+stopped at dependency installation. The beta supports Python 3.11 through 3.14
+and uses those versions in CI, matching `ontolutils==1.0.0b1`.

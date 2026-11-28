@@ -4,9 +4,6 @@ Scientific HDF5 access with xarray/Pint, RDF metadata, explicit SHACL validation
 local queries, catalogs, and Zenodo publication. This documentation describes the unreleased `3.0.0b1` API.
 The latest release is 2.9.0; see the [migration guide](docs/migration-3.md) for API changes.
 
-Python 3.15 compatibility is experimental. CI tests it separately; current
-scientific dependencies may require source builds, including h5py.
-
 See the [development guide](docs/development.md) for package responsibilities
 and the validation and catalog module structure. RDF/SPARQL catalog APIs remain
 available through `h5rdmtoolbox.catalog` and `catalog.core`; HDF5 file access uses

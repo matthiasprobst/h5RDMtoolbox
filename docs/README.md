@@ -1,8 +1,5 @@
 # Building the documentation
 
-Python 3.15 compatibility is experimental. CI tests it separately; current
-scientific dependencies may require source builds, including h5py.
-
 Use Python 3.11 through 3.14 and run these commands from the repository root:
 
 ```bash

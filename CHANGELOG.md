@@ -3,7 +3,7 @@
 Prepared 2026-11-28. Reserved release DOI: [10.5281/zenodo.24625901](https://doi.org/10.5281/zenodo.24625901).
 
 - Raise the minimum Python version to 3.11 after Python 3.10 reached end of life.
-- Add Python 3.14 support and experimental Python 3.15 CI coverage.
+- Support Python 3.11 through 3.14, matching the pinned Ontolutils beta.
 - Require explicit opt-ins for live Zenodo reads and uploads on all Python versions.
 - Replace the test-only ssnolib dependency with local ontology models.
 - Reduce scope to scientific HDF5 I/O, RDF/SHACL, queries, catalogs and Zenodo.
