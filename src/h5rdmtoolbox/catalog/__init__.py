@@ -162,7 +162,11 @@ class CatalogManager:
         else:
             self._catalog = None
 
-        self._rdf_directory, self._hdf_directory = self._setup_file_structure(
+        (
+            self._working_directory,
+            self._rdf_directory,
+            self._hdf_directory,
+        ) = self._setup_file_structure(
             working_directory
         )
         self._store_manager = StoreManager()
@@ -238,7 +242,7 @@ class CatalogManager:
         _hdf_directory = pathlib.Path(working_directory) / "hdf"
         _hdf_directory.mkdir(parents=True, exist_ok=True)
 
-        return _rdf_directory, _hdf_directory
+        return _working_directory, _rdf_directory, _hdf_directory
 
     def __repr__(self):
         return f"{self.__class__.__name__}(stores={self.stores})"
@@ -251,6 +255,7 @@ class CatalogManager:
 
     @property
     def working_directory(self) -> pathlib.Path:
+        """Return the root directory used for catalog files."""
         return self._working_directory
 
     @property

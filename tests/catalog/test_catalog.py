@@ -80,6 +80,24 @@ class TestGenericLinkedDatabase(unittest.TestCase):
         self.data_dir = tmp_path / "data"
         self.data_dir.mkdir()
 
+    def test_working_directory(self):
+        working_directory = self.working_dir
+        working_directory.mkdir()
+
+        catalog_manager = CatalogManager(working_directory=working_directory)
+
+        self.assertEqual(catalog_manager.working_directory, working_directory)
+        self.assertEqual(catalog_manager.rdf_directory, working_directory / "rdf")
+        self.assertEqual(catalog_manager.hdf_directory, working_directory / "hdf")
+
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            monkeypatch.chdir(working_directory.parent)
+            default_catalog_manager = CatalogManager()
+
+            self.assertEqual(
+                default_catalog_manager.working_directory, working_directory.parent
+            )
+
     def test_dcat_catalog_read_and_write(self):
         catalog_ttl = __this_dir__ / "data/catalog.ttl"
         self.assertTrue(catalog_ttl.exists())

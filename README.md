@@ -10,6 +10,7 @@ available through `h5rdmtoolbox.catalog` and `catalog.core`; HDF5 file access us
 `catalog.HDF5FileStore`. The incomplete SQL catalog adapter is removed in 3.0.
 The file store accepts distributions generated from an ontology with Ontolutils.
 Catalog and Zenodo workflows use a small set of statically defined RDF models.
+`CatalogManager.working_directory` exposes the configured catalog root directory.
 
 Python 3.11 through 3.14 is supported. To use this development checkout:
 
