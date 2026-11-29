@@ -1,5 +1,7 @@
 """dataset decoders"""
 
+import json
+
 import h5py
 import numpy as np
 import xarray as xr
@@ -9,7 +11,54 @@ from .. import consts, protected_attributes
 from .._cfg import get_config, get_ureg
 
 
-def scale_and_offset_decoder(xarr: xr.DataArray, ds: h5py.Dataset) -> xr.DataArray:
+def _select_calibration_operand(operand, dataset, selection, signal):
+    """Apply the signal selection to the corresponding calibration axes."""
+    if protected_attributes.XARRAY_COORDINATES in dataset.attrs:
+        dims = json.loads(dataset.attrs.raw[protected_attributes.XARRAY_COORDINATES])["dims"]
+    else:
+        dims = [
+            axis[0].name.rsplit("/", 1)[-1] if len(axis) else f"dim_{index}"
+            for index, axis in enumerate(dataset.dims)
+        ]
+    selectors = list(selection if isinstance(selection, tuple) else (selection,))
+    if any(index is Ellipsis for index in selectors):
+        ellipsis = next(i for i, index in enumerate(selectors) if index is Ellipsis)
+        selectors[ellipsis:ellipsis + 1] = [slice(None)] * (dataset.ndim - len(selectors) + 1)
+    selectors.extend([slice(None)] * (dataset.ndim - len(selectors)))
+    indices = dict(zip(dims, selectors))
+    sizes = dict(zip(dims, dataset.shape))
+    for dim in operand.dims:
+        if dim not in sizes or operand.sizes[dim] != sizes[dim]:
+            raise ValueError(f"Calibration axis {dim!r} does not match the full signal axis.")
+    operand = operand.isel({dim: indices[dim] for dim in operand.dims})
+    retained = [dim for dim in dims if not isinstance(indices[dim], (int, np.integer))]
+    renamed = dict(zip(retained, signal.dims))
+    return operand.rename({dim: renamed[dim] for dim in operand.dims if renamed[dim] != dim})
+
+
+def _read_calibration_operand(signal, dataset, reference, selection):
+    if not isinstance(reference, h5py.Dataset):
+        reference = dataset.rootparent[reference]
+    operand = reference[()]
+    if not isinstance(operand, xr.DataArray):
+        operand = xr.DataArray(operand, attrs=dict(reference.attrs))
+    operand_dims = set(operand.dims)
+    if operand.ndim and selection is not None:
+        operand = _select_calibration_operand(operand, dataset, selection, signal)
+    if not set(operand.dims).issubset(signal.dims):
+        raise ValueError(
+            f"Calibration dimensions {operand.dims} do not match signal dimensions {signal.dims}."
+        )
+    # xarray's default inner join can silently discard differently labeled samples.
+    _, operand = xr.align(signal, operand, join="exact", copy=False)
+    for dim in operand_dims & operand.coords.keys() & signal.coords.keys():
+        if (operand[dim].ndim == signal[dim].ndim == 0
+                and not operand[dim].variable.equals(signal[dim].variable)):
+            raise ValueError(f"Calibration scalar coordinate {dim!r} does not match the signal.")
+    return operand
+
+
+def scale_and_offset_decoder(xarr: xr.DataArray, ds: h5py.Dataset, selection=None) -> xr.DataArray:
     """Assumes that scale and offset are available as attributes. The return value is a new xarray.DataArray,
     which data has been transformed according to ret = xarr * scale + offset
     depending on the units of xarr and offset.
@@ -29,35 +78,19 @@ def scale_and_offset_decoder(xarr: xr.DataArray, ds: h5py.Dataset) -> xr.DataArr
     for attribute in ('IS_DATA_SCALE', 'IS_DATA_OFFSET'):
         xarr.attrs.pop(attribute, None)
 
-    if scale and offset:
-        if isinstance(scale, h5py.Dataset):
-            scale_xrda = scale[()]
-        else:
-            scale_xrda = ds.rootparent[scale][()]
-        if isinstance(offset, h5py.Dataset):
-            offset_xrda = offset[()]
-        else:
-            offset_xrda = ds.rootparent[offset][()]
+    if scale is None and offset is None:
+        return xarr
 
-        with xr.set_options(keep_attrs=True):
-            return _dequantify(_quantify(xarr) * _quantify(scale_xrda) + _quantify(offset_xrda))
-
-    elif scale:
-        if isinstance(scale, h5py.Dataset):
-            scale_xrda = scale[()]
-        else:
-            scale_xrda = ds.rootparent[scale][()]
-        return _dequantify(_quantify(xarr) * _quantify(scale_xrda))
-
-    elif offset:
-        if isinstance(offset, h5py.Dataset):
-            offset_xrda = offset[()]
-        else:
-            offset_xrda = ds.rootparent[offset][()]
-        with xr.set_options(keep_attrs=True):
-            return _dequantify(_quantify(xarr) + _quantify(offset_xrda))
-
-    return xarr
+    scale_array = _read_calibration_operand(xarr, ds, scale, selection) if scale is not None else None
+    offset_array = _read_calibration_operand(xarr, ds, offset, selection) if offset is not None else None
+    with xr.set_options(keep_attrs=True, arithmetic_join="exact"):
+        result = _quantify(xarr)
+        if scale_array is not None:
+            result = result * _quantify(scale_array)
+        if offset_array is not None:
+            result = result + _quantify(offset_array)
+        decoded = _dequantify(result)
+    return xarr.copy(data=decoded.data).assign_attrs(decoded.attrs)
 
 
 def dataset_value_decoder(func):
@@ -78,13 +111,8 @@ def dataset_value_decoder(func):
         anc_ds = ds.ancillary_datasets
         if anc_ds:
             for name, ads in anc_ds.items():
-                ads_data = ads[parent_slice]
-                # if ads_data.coords != xarr.coords:
-                #     raise ValueError(f'Coordinates of ancillary dataset "{name}" do not match '
-                #                         f'coordinates of dataset "{ds.name}"')
                 xarr = xarr.assign_coords({name: ads[parent_slice]})
             xarr.attrs[consts.ANCILLARY_DATASET] = [name for name in anc_ds.keys()]
-            # print(xarr.attrs.pop(consts.ANCILLARY_DATASET))
 
         if get_config('add_provenance'):
             prov_data = {
@@ -103,7 +131,7 @@ def dataset_value_decoder(func):
 
         if ds.decode_calibration:
             try:
-                xarr = scale_and_offset_decoder(xarr, ds)
+                xarr = scale_and_offset_decoder(xarr, ds, parent_slice)
             except Exception as exc:
                 raise ValueError(f'Cannot decode calibration for dataset "{ds.name}": {exc}') from exc
         return xarr

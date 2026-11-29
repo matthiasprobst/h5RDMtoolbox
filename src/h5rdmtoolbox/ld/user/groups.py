@@ -13,8 +13,12 @@ from .utils import apply_rdf_mappings, to_uriref
 from ..rdf import RDFManager
 
 
-def process_group(*, group, graph, rdf_mappings, blank_node_iri_base: Optional[str] = None, include_scalar_values=True):
+def process_group(*, group, graph, rdf_mappings, blank_node_iri_base: Optional[str] = None,
+                  include_scalar_values=True, _ancestors=None):
     group_uri = get_obj_bnode(group, blank_node_iri_base)
+    ancestors = set() if _ancestors is None else _ancestors
+    group_id = group["/"].id if isinstance(group, h5py.File) else group.id
+    ancestors.add(group_id)
 
     for ak, av in group.attrs.items():
         if ak not in PROTECTED_ATTRIBUTE_NAMES:
@@ -99,15 +103,16 @@ def process_group(*, group, graph, rdf_mappings, blank_node_iri_base: Optional[s
             )
 
     # Iterate through items in the group
-    for name, sub_group_or_dataset in group.items():
-
-        # sub_group_or_dataset_uri = rdflib.BNode(sub_group_or_dataset.id.id)
-        # graph.add((group_uri, HDF.member, sub_group_or_dataset_uri))
-
+    for name in group:
+        sub_group_or_dataset = group.get(name)
         if isinstance(sub_group_or_dataset, h5py.Group):
+            if sub_group_or_dataset.id in ancestors:
+                continue
             process_group(group=sub_group_or_dataset, graph=graph, rdf_mappings=rdf_mappings,
-                          blank_node_iri_base=blank_node_iri_base, include_scalar_values=include_scalar_values)
+                          blank_node_iri_base=blank_node_iri_base, include_scalar_values=include_scalar_values,
+                          _ancestors=ancestors)
 
         elif isinstance(sub_group_or_dataset, h5py.Dataset):
             process_dataset(dataset=sub_group_or_dataset, graph=graph, rdf_mappings=rdf_mappings,
                             blank_node_iri_base=blank_node_iri_base, include_scalar_values=include_scalar_values)
+    ancestors.remove(group_id)

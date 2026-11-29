@@ -88,3 +88,40 @@ def test_invalid_calibration_fails_only_on_decoded_read(tmp_path):
 def test_invalid_calibration_option(tmp_path):
     with pytest.raises(TypeError, match="decode_calibration"):
         h5tbx.File(tmp_path / "unused.h5", "w", decode_calibration="yes")
+
+
+@pytest.mark.parametrize("gain_dim", ["other", "sample"])
+def test_calibration_rejects_misaligned_vectors(tmp_path, gain_dim):
+    with h5tbx.File(tmp_path / "vector.h5", "w", decode_calibration=True) as file:
+        file["data"] = xr.DataArray([1, 2, 3], dims="sample", coords={"sample": [0, 1, 2]},
+                                    attrs={"units": "V"})
+        group = file.create_group("calibration")
+        group["gain"] = xr.DataArray([2, 3, 4], dims=gain_dim, coords={gain_dim: [1, 2, 3]},
+                                     attrs={"units": "m/V"})
+        signal = file["data"]
+        signal.attach_data_scale_and_offset(group["gain"], None)
+
+        with pytest.raises(ValueError, match="Cannot decode calibration"):
+            signal[()]
+        np.testing.assert_array_equal(signal.values[()], [1, 2, 3])
+
+
+def test_aligned_calibration_preserves_shape_units_and_metadata(tmp_path):
+    with h5tbx.File(tmp_path / "vector.h5", "w", decode_calibration=True) as file:
+        axis = {"sample": [0, 1, 2]}
+        file["data"] = xr.DataArray([1, 2, 3], dims="sample", coords=axis,
+                                    attrs={"units": "V", "description": "measurement"})
+        file["gain"] = xr.DataArray([2, 3, 4], dims="sample", coords={**axis, "instrument": 31},
+                                    attrs={"units": "m/V"})
+        signal = file["data"]
+        signal.attach_data_scale_and_offset(file["gain"], None)
+
+        result = signal[()]
+        assert result.dims == ("sample",)
+        np.testing.assert_array_equal(result.values, [2, 6, 12])
+        np.testing.assert_array_equal(result.sample, axis["sample"])
+        assert h5tbx.get_ureg().Unit(result.attrs["units"]) == h5tbx.get_ureg().Unit("m")
+        assert result.attrs["description"] == "measurement"
+        assert set(result.coords) == {"sample"}
+        xr.testing.assert_identical(signal[1:], result.isel(sample=slice(1, None)))
+        xr.testing.assert_identical(signal[1], result.isel(sample=1))

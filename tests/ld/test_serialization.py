@@ -2,12 +2,41 @@
 
 import json
 
+import h5py
 import pytest
 import rdflib
 from rdflib.compare import isomorphic
 
 import h5rdmtoolbox as h5tbx
 from h5rdmtoolbox.ld import get_ld, hdf2jsonld, hdf2ttl
+from h5rdmtoolbox.ld.hdf.groups import HDF
+from h5rdmtoolbox.ld.utils import get_obj_bnode
+
+
+@pytest.mark.parametrize("file_type", [h5py.File, h5tbx.File])
+def test_rdf_traversal_handles_cycles_aliases_and_dangling_links(tmp_path, file_type):
+    with file_type(tmp_path / "links.h5", "w") as file:
+        group = file.create_group("measurement")
+        group.attrs["description"] = "Calibration run"
+        group.attrs["RDF_PREDICATE"] = '{"description": "https://example.org/description"}'
+        group["back"] = group
+        group["missing"] = h5py.SoftLink("/absent")
+        file["alias"] = group
+        file["root_again"] = file["/"]
+
+        structural = get_ld(file, contextual=False)
+        contextual = get_ld(file, structural=False)
+        root_node = get_obj_bnode(file["/"], None)
+        group_node = get_obj_bnode(file["measurement"], None)
+        alias_node = get_obj_bnode(file["alias"], None)
+        predicate = rdflib.URIRef("https://example.org/description")
+        description = rdflib.Literal("Calibration run")
+
+        for node in (group_node, alias_node):
+            assert set(structural.objects(node, HDF.member)) == {node}
+            assert (node, predicate, description) in contextual
+        assert set(structural.objects(root_node, HDF.member)) == {root_node, group_node, alias_node}
+        assert set(contextual.subjects(predicate, description)) == {group_node, alias_node}
 
 
 @pytest.mark.parametrize("structural,contextual", [(True, True), (True, False), (False, True)])

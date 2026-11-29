@@ -14,6 +14,8 @@ Catalog and Zenodo workflows use a small set of statically defined RDF models.
 
 DataArray writes preserve named dimensions and scalar and auxiliary coordinates.
 A replacement is staged so a failed write leaves the existing dataset available.
+Calibration checks that gain and offset arrays align with the signal.
+RDF extraction handles cyclic group links and skips dangling links.
 
 Python 3.11 through 3.14 is supported. To use this development checkout:
 
