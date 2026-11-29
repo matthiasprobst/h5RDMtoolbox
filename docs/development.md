@@ -46,6 +46,12 @@ use; cache cleanup is explicit. Calibration is selected per open file with
 
 ## Validation and storage contracts
 
+DataArray writes stage the replacement before swapping HDF5 links. Dimension
+coordinates remain HDF5 dimension scales. A protected `XARRAY_COORDINATES`
+attribute records dimension names and coordinate paths and dimensions, so
+scalar and auxiliary coordinates can be restored on sliced reads. Readers
+also accept the existing `COORDINATES` attribute and ordinary HDF5 scales.
+
 Use `validation.validate(source, shapes)` with paths, open files, or RDF graphs.
 The default graph contains structure and metadata, without dataset payload reads.
 Scalar values are explicit opt-in. Shape files use standard SHACL; there is no

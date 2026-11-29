@@ -614,7 +614,8 @@ class Group(h5py.Group):
         if name:
             if name in self:
                 if overwrite is True:
-                    del self[name]  # delete existing dataset
+                    if not isinstance(data, xr.DataArray):
+                        del self[name]
                 elif overwrite is False:
                     return self[name]  # return existing dataset
                 else:
@@ -632,7 +633,8 @@ class Group(h5py.Group):
                 compression, compression_opts, chunks = None, None, None
 
         if name:
-            if _is_not_valid_natural_name(self, name, get_config("natural_naming")):
+            name_owner = type(self) if isinstance(data, xr.DataArray) and name in self else self
+            if _is_not_valid_natural_name(name_owner, name, get_config("natural_naming")):
                 raise ValueError(
                     f'The dataset name "{name}" is not a valid. It is an '
                     f"attribute of the class and cannot be used "

@@ -544,6 +544,11 @@ class Dataset(h5py.Dataset):
 
         attrs = pop_hdf_attributes(ds_attrs)
 
+        if protected_attributes.XARRAY_COORDINATES in ds_attrs:
+            from ..science.xarray_io import read_dataarray
+
+            return read_dataarray(self, arr, args, attrs, pop_hdf_attributes)
+
         if "DIMENSION_LIST" in ds_attrs:
             # there are coordinates to attach...
 

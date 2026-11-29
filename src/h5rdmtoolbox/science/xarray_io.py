@@ -1,106 +1,135 @@
+"""Write xarray data and its coordinate relationships to HDF5."""
+
+import json
+from uuid import uuid4
+
 import h5py
 import numpy as np
 import xarray as xr
 
-from .. import protected_attributes
+from ..protected_attributes import COORDINATES, XARRAY_COORDINATES
+
+
+def _same_values(stored, incoming):
+    if stored.dtype.kind in "fc" and incoming.dtype.kind in "fc":
+        return np.array_equal(stored, incoming, equal_nan=True)
+    return np.array_equal(stored, incoming)
+
+
+def _install_dataset(group, staged_name, name, overwrite):
+    if not overwrite or name not in group:
+        group.move(staged_name, name)
+        return
+
+    backup_name = f"_xarray_backup_{uuid4().hex}"
+    group.move(name, backup_name)
+    try:
+        group.move(staged_name, name)
+    except Exception:
+        group.move(backup_name, name)
+        raise
+    del group[backup_name]
+
+
+def read_dataarray(dataset, data, selection, attrs, coordinate_attrs):
+    """Restore the dimensions and coordinates for an xarray export."""
+    layout = json.loads(dataset.attrs.raw[XARRAY_COORDINATES])
+    axes = (*selection, *(slice(None),) * (dataset.ndim - len(selection)))
+    by_dim = dict(zip(layout["dims"], axes))
+    reduced = {dim for dim, index in by_dim.items() if isinstance(index, (int, np.integer))}
+    coords = {}
+    for name, (path, dims) in layout["coords"].items():
+        coordinate = dataset.rootparent[path]
+        indices = tuple(by_dim[dim] for dim in dims)
+        values = h5py.Dataset.__getitem__(coordinate, indices)
+        if coordinate.dtype.kind == "S":
+            values = np.asarray(values).astype(str)
+        coords[name] = xr.Variable(
+            [dim for dim in dims if dim not in reduced], values,
+            attrs=coordinate_attrs(coordinate.attrs),
+        )
+    scalar_paths = dataset.attrs.get(COORDINATES, ())
+    if isinstance(scalar_paths, str):
+        scalar_paths = (scalar_paths,)
+    for path in scalar_paths:
+        name = path.rsplit("/", 1)[-1]
+        if name not in coords:
+            coordinate = dataset.parent[path]
+            coords[name] = xr.Variable(
+                (), coordinate.values[()], attrs=coordinate_attrs(coordinate.attrs)
+            )
+    if data.dtype.kind == "S":
+        try:
+            data = data.astype(str)
+        except UnicodeDecodeError:
+            pass
+    return xr.DataArray(
+        data, dims=[dim for dim in layout["dims"] if dim not in reduced],
+        coords=coords, attrs=attrs, name=dataset.name.rsplit("/", 1)[-1],
+    )
 
 
 @xr.register_dataarray_accessor("hdf")
 class HDFArrayAccessor:
-    """Accessor class that allows to write a Data Array to an HDF5 group"""
+    """Write a DataArray to a Toolbox HDF5 group."""
 
     def __init__(self, xarray_obj):
         self._obj = xarray_obj
 
     def to_group(self, group: h5py.Group, name=None, overwrite: bool = False, **kwargs) -> h5py.Dataset:
-        """Saves the xarray DataArray in a group.
-        Parameters
-        ----------
-        group: h5py.Group
-            HDF5 group to write dataset into
-        name: str, optional=None
-            Name of hdf dataset. overwrites name of xr.DataArray
-        overwrite: bool, optional=False
-            Whether to overwrite an existing dataset with that name
-        """
-        # h5group = h5py.Group(h5group.id)
-        if not self._obj.name and name is None:
-            raise AttributeError('Data Array has no name and no name is passed as function parameter.')
-        if self._obj.name and name is None:
-            name = self._obj.name
-        if name in group and overwrite:
-            del group[name]
-        elif name in group and not overwrite:
-            raise ValueError('A dataset with that name already exists and overwrite is set to false.')
+        """Write data, dimension names and coordinates, optionally replacing a dataset."""
+        array = self._obj
+        name = array.name if name is None else name
+        if name is None:
+            raise AttributeError("Data Array has no name and no name is passed as function parameter.")
+        if name in group and (not overwrite or not isinstance(group[name], h5py.Dataset)):
+            raise ValueError(f"Cannot replace existing HDF5 object {name!r}.")
 
-        ds_attrs = kwargs.pop('attrs', {})
-        ds_attrs.update(self._obj.attrs)
+        for coord_name, coord in array.coords.items():
+            if not isinstance(coord_name, str):
+                raise TypeError("HDF5 coordinate names must be strings.")
+            if coord_name in group:
+                existing = group[coord_name]
+                if (not isinstance(existing, h5py.Dataset)
+                        or not _same_values(np.asarray(existing.values[()]), coord.values)):
+                    raise ValueError(f"Coordinate {coord_name!r} has different values in {group.name!r}.")
 
-        for coord in self._obj.coords:
-            if coord in group:  # coordinate already exists:
-                _raise = False
-                if group[coord].ndim == 0:
-                    if float(group[coord][()]) != float(self._obj.coords[coord][()]):
-                        _raise = True
-                else:
-                    if not np.array_equal(group[coord][()], self._obj.coords[coord]):
-                        _raise = True
-                if _raise:
-                    raise ValueError(f'The xarray coordinate "{coord}" exists already '
-                                     f'in the HDF group "{group.name}" with that name but with '
-                                     'different values. \nCannot create the dataset '
-                                     f'"{name}". Either delete the existing coordinate dataset '
-                                     'or write the dataset to a different group.')
-
-        coordinates_0dim = []
-
-
-        for coord in self._obj.coords:
-            if coord not in group:
-                _data = self._obj.coords[coord].values
-                coord_attrs = self._obj.coords[coord].attrs
-                coord_kwargs = kwargs.copy()
-                if _data.ndim == 0:
-                    coord_kwargs.pop('compression_opts', None)
-                    coord_kwargs.pop('compression', None)
-                    cds = group.create_dataset(coord,
-                                               data=self._obj.coords[coord].values,
-                                               attrs=coord_attrs, **coord_kwargs)
-                else:
-                    cds = group.create_dataset(coord,
-                                               data=self._obj.coords[coord].values,
-                                               attrs=coord_attrs, **coord_kwargs)
-                for k, v in self._obj.coords[coord].attrs.items():
-                    cds.attrs[k] = v
-                if self._obj.shape != cds.shape and cds.ndim == 0:
-                    coordinates_0dim.append(coord)
-                else:
-                    cds.make_scale()
-                    if 'REFERENCE_LIST' not in group[coord].attrs:
-                        group[coord].make_scale()
-
-            # if self._obj.coords[coord].ndim == 0:
-            #     coordinates_0dim.append(coord)  # will be written to attribute "COORDINATES"
-            # else:
-            #     attach_scales.append(coord)
-
-        dset = group.create_dataset(name, data=self._obj.data, attrs=ds_attrs, **kwargs)
-        # for k, v in ds_attrs.items():
-        #     try:
-        #         if isinstance(v, str):
-        #             dset.attrs[k] = str(v)
-        #         else:
-        #             dset.attrs[k] = v
-        #     except Exception as e:
-        #         raise Exception(f'Error setting attribute to HDF dataset {dset}:'
-        #                         f'\n  name: {k}\n  value: {v} \n  type: {type(v)}\n'
-        #                         f'Original error: {e}')
-
-        # TODO check that there are "intermediate" coords like ix(x), iy(y)
-        for i, s in enumerate(self._obj.dims):
-            if s in self._obj.coords:
-                dset.dims[i].attach_scale(group[s])
-
-        if coordinates_0dim:
-            dset.attrs[protected_attributes.COORDINATES] = coordinates_0dim
-        return dset
+        attrs = {**kwargs.pop("attrs", {}), **array.attrs}
+        staged_name = f"_xarray_staged_{uuid4().hex}"
+        created_coordinates = []
+        attached_scales = []
+        try:
+            dataset = group.create_dataset(staged_name, data=array.data, attrs=attrs, **kwargs)
+            coord_layout = {}
+            for coord_name, coord in array.coords.items():
+                if coord_name not in group:
+                    created_coordinates.append(coord_name)
+                    group.create_dataset(coord_name, data=coord.values, attrs=coord.attrs)
+                coord_dataset = group[coord_name]
+                if coord_dataset.name == name or coord_dataset.name == group.name.rstrip("/") + "/" + name:
+                    raise ValueError(f"Dataset {name!r} would replace its own coordinate.")
+                coord_layout[coord_name] = [coord_dataset.name, list(coord.dims)]
+                if coord.dims == (coord_name,):
+                    axis = array.get_axis_num(coord_name)
+                    if not coord_dataset.is_scale:
+                        coord_dataset.make_scale()
+                    dataset.dims[axis].attach_scale(coord_dataset)
+                    attached_scales.append((axis, coord_dataset))
+            dataset.attrs.raw[XARRAY_COORDINATES] = json.dumps({
+                "dims": list(array.dims),
+                "coords": coord_layout,
+            })
+            scalar_names = [coord_name for coord_name, coord in array.coords.items() if coord.ndim == 0]
+            if scalar_names:
+                dataset.attrs[COORDINATES] = scalar_names
+            _install_dataset(group, staged_name, name, overwrite)
+        except Exception:
+            if staged_name in group:
+                for axis, scale in attached_scales:
+                    dataset.dims[axis].detach_scale(scale)
+                del group[staged_name]
+            for coord_name in reversed(created_coordinates):
+                if coord_name in group:
+                    del group[coord_name]
+            raise
+        return group[name]
