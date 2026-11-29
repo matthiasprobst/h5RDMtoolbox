@@ -5,7 +5,7 @@ local queries, catalogs, and Zenodo publication. This documentation describes th
 The latest release is 2.9.0; see the [migration guide](docs/migration-3.md) for API changes.
 
 See the [development guide](docs/development.md) for package responsibilities
-and the validation and catalog module structure. RDF/SPARQL catalog APIs remain
+and the validation, catalog, and JSON-LD module structure. RDF/SPARQL catalog APIs remain
 available through `h5rdmtoolbox.catalog` and `catalog.core`; HDF5 file access uses
 `catalog.HDF5FileStore`. The incomplete SQL catalog adapter is removed in 3.0.
 The file store accepts distributions generated from an ontology with Ontolutils.

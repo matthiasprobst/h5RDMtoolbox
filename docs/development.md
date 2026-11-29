@@ -32,17 +32,23 @@ PySHACL, and `results.py` maps reports to structured results. The package export
 the public validation API. Catalog metadata downloads and initialization share `catalog/utils.py`;
 `catalog/_initialization.py` re-exports the same initialization function.
 Catalog query interfaces and result models live in `catalog/queries.py`;
-`catalog/store_manager.py` handles named store registration. Concrete adapters
+`catalog/store_manager.py` handles named store registration and
+`catalog/manager.py` coordinates those stores. Concrete adapters
 live in `catalog/stores/`: `memory.py` for local RDF graphs, `sparql.py` for remote
 SPARQL and GraphDB, and `hdf5.py` for HDF5 files. Internal imports use these defining
 modules. `catalog/core.py` preserves import paths for the retained APIs through
 compatibility exports. The SQL catalog adapter is removed in 3.0; catalogs use
 RDF/SPARQL discovery and explicit HDF5 file stores.
 
+`wrapper/jsonld.py` exposes the JSON-LD entry points. Its sibling modules
+resolve contexts, import metadata into HDF5, and build RDF graphs for export.
+
 No ordinary import creates directories, deletes caches, starts network requests,
 or configures application logging. Application directories are created on explicit
 use; cache cleanup is explicit. Calibration is selected per open file with
 `decode_calibration=False` by default and is preserved by lazy query results.
+Non-scalar calibration operands must match the signal dimensions and labels
+on the axes they use. A signal slice selects the corresponding operand samples.
 
 ## Validation and storage contracts
 
@@ -54,6 +60,9 @@ also accept the existing `COORDINATES` attribute and ordinary HDF5 scales.
 
 Use `validation.validate(source, shapes)` with paths, open files, or RDF graphs.
 The default graph contains structure and metadata, without dataset payload reads.
+Structural RDF follows resolvable links and records a cycle as an edge to the
+ancestor group. Contextual RDF visits each noncyclic alias path once. Neither
+traversal emits triples for dangling links.
 Scalar values are explicit opt-in. Shape files use standard SHACL; there is no
 convention registry or layout rule engine. Invalid input raises an exception;
 nonconformance returns a report. Existing RDF annotation attributes, literal
