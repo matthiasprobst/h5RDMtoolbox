@@ -1,108 +1,56 @@
-.. _ld:
+Metadata and validation
+=======================
 
+An HDF5 attribute such as ``description`` gives people context for your data.
+Linking it to a term such as ``https://schema.org/description`` gives other tools
+a shared way to interpret it. The :doc:`quickstart <../../quickstart>` shows how
+to annotate an attribute and export it as JSON-LD.
 
-Linked Data (LD)
-================
+With RDF, you can describe files, groups, datasets, and attributes using
+vocabularies relevant to your field. The structural graph describes the HDF5
+hierarchy, dimensions, and datatypes. The contextual graph captures the meaning
+you add through annotations. Use ``ld.get_ld`` to work with either graph in Python.
+Pass a file path or an open file. If you request dataset values for RDF export
+or validation, the graph uses the stored values in HDF5.
 
-The linked data module enables RDF (Resource Description Framework) integration with HDF5 files,
-bringing semantic web capabilities to your scientific data.
+.. _validate-metadata:
 
-Background
-----------
+Plan and check your metadata
+----------------------------
 
-While HDF5 files provide a hierarchical structure for storing data and metadata, they lack
-standardized semantics. RDF provides a framework for describing resources with unique identifiers
-and relationships, enabling:
+Agree with your collaborators on which information every dataset should
+carry. For example, if every measurement in the quick start must have units,
+save the following as ``shapes.ttl`` alongside ``example.h5``.
 
-- **Global uniqueness**: Persistent identifiers (e.g., ORCID, DOI) for researchers and data
-- **Interoperability**: Common vocabularies and ontologies for domain-specific terms
-- **Machine-readable metadata**: Enable automated discovery and integration
-- **Knowledge graphs**: Build interconnected datasets that can be queried with SPARQL
+.. code-block:: turtle
 
-The h5rdmtoolbox ld module bridges HDF5 and RDF by enabling:
+   @prefix sh: <http://www.w3.org/ns/shacl#> .
+   @prefix hdf: <http://purl.allotrope.org/ontologies/hdf5/1.8#> .
+   @prefix ex: <https://example.org/> .
 
-1. **Structural RDF**: Automatically converting HDF5 structure to RDF (groups, datasets, attributes)
-2. **Contextual RDF**: Mapping HDF5 attributes to semantic concepts via ontologies
-3. **SHACL validation**: Validating HDF5 data against RDF shapes
-4. **Serialization**: Exporting to JSON-LD, Turtle, and other RDF formats
+   ex:DatasetUnits a sh:NodeShape ;
+       sh:targetClass hdf:Dataset ;
+       sh:property [
+           sh:path (hdf:attribute hdf:name) ;
+           sh:hasValue "units" ;
+           sh:message "Record the units of this dataset." ;
+       ] .
 
-
-Key Concepts
-------------
-
-**Structural RDF**
-   Automatically generated RDF from HDF5 structure (groups, datasets, datatypes).
-
-**Contextual RDF**
-   User-defined mappings from HDF5 attributes to semantic concepts.
-
-**RDF Mappings**
-   Define how HDF5 attributes map to RDF predicates and objects.
-
-**SHACL Shapes**
-   RDF shapes that HDF5 metadata must conform to.
-
-Command Line and Web Viewer
----------------------------
-
-The ``h5tbx`` command exposes the linked-data tools without writing Python code.
-Use ``ld dump`` to serialize a file directly from the shell. See
-:doc:`cli` for details.
-
-.. code-block:: bash
-
-   h5tbx ld dump example.h5
-   h5tbx ld dump example.h5 --format json-ld --file-uri https://example.org/data/ --prefix ex
-   h5tbx ld dump example.h5 --structural=false
-   h5tbx ld dump example.h5 --contextual=false
-
-By default, structural and contextual RDF are both included. Use
-``--structural=false`` or ``--contextual=false`` to restrict the output. The
-``--file-uri`` option defines stable subject IRIs; ``--prefix`` binds a compact
-prefix for that URI in serializations that support prefixes.
-
-For interactive inspection, start the local web viewer. See
-:doc:`web_viewer` for the available pages and graph controls.
-
-.. code-block:: bash
-
-   h5tbx serve example.h5
-   h5tbx serve data/ --h5ext=.h5 --h5ext=.hdf5
-   h5tbx serve example.h5 --file-uri https://doi.org/10.5281/zenodo.17572275# --local-iri-pattern "https://doi.org/10.5281/zenodo.*"
-
-``h5tbx serve`` accepts files and folders. Folder inputs are searched for
-``.h5``, ``.hdf``, and ``.hdf5`` files by default; repeat ``--h5ext`` to limit
-folder discovery to specific extensions.
-
-Graph Metrics from Python
--------------------------
-
-The metrics shown in the web viewer are also available from Python. Use
-``h5rdmtoolbox.compute_metrics`` for a filename, or ``File.metrics`` for an
-opened file:
+Run the check before sharing the file. The report tells you whether the
+requirements are met and identifies any HDF5 paths that need attention.
 
 .. code-block:: python
 
-   import h5rdmtoolbox as h5tbx
+   from h5rdmtoolbox.validation import validate
 
-   metrics = h5tbx.compute_metrics("example.h5")
+   report = validate("example.h5", "shapes.ttl")
+   print(report.conforms)
+   for violation in report.violations:
+       print(violation.hdf_path, violation.messages)
 
-   with h5tbx.File("example.h5") as h5:
-       metrics = h5.metrics()
-
-The returned dictionary contains the same RDF knowledge-graph metrics as the web
-page, including graph size, predicate and class usage, connectivity, datatype
-distribution, label coverage, and external namespace usage.
-
-
-.. toctree::
-    :titlesonly:
-    :glob:
-    :hidden:
-
-    getting_started.ipynb
-    cli
-    web_viewer
-    resolver
-    metrics
-    shacl_validation.ipynb
+Metadata-only validation reads no dataset payloads, including nested datasets
+with contextual data predicates. Opt in to scalar values with
+``include_scalar_values=True``. Array contents remain in scientific analysis.
+Invalid input and engine failures raise exceptions; a failed constraint returns
+a nonconforming report. Open file handles stay open and caller graphs are not
+modified. Ontology inference defaults to ``none`` and can be enabled explicitly.
