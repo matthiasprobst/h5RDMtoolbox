@@ -1,17 +1,47 @@
-RDF and SHACL
-=============
+Metadata and validation
+=======================
 
-RDF annotations describe files, groups, datasets and attributes. The structural
-graph represents HDF5 names, membership, dimensions, datatypes and filters; the
-contextual graph contains the semantic annotations. Export using ``ld.get_ld``
-or file ``serialize`` methods. The CLI supports ``h5tbx ld dump example.h5``.
+An HDF5 attribute such as ``description`` gives people context for your data.
+Linking it to a term such as ``https://schema.org/description`` gives other tools
+a shared way to interpret it. The :doc:`quickstart <../../quickstart>` shows how
+to annotate an attribute and export it as JSON-LD.
 
-Validation is explicit and uses standard SHACL files or RDFLib graphs:
+With RDF, you can describe files, groups, datasets, and attributes using
+vocabularies relevant to your field. The structural graph describes the HDF5
+hierarchy, dimensions, and datatypes. The contextual graph captures the meaning
+you add through annotations. Use ``ld.get_ld`` to work with either graph in Python.
+
+.. _validate-metadata:
+
+Plan and check your metadata
+----------------------------
+
+Agree with your collaborators on which information every dataset should
+carry. For example, if every measurement in the quick start must have units,
+save the following as ``shapes.ttl`` alongside ``example.h5``.
+
+.. code-block:: turtle
+
+   @prefix sh: <http://www.w3.org/ns/shacl#> .
+   @prefix hdf: <http://purl.allotrope.org/ontologies/hdf5/1.8#> .
+   @prefix ex: <https://example.org/> .
+
+   ex:DatasetUnits a sh:NodeShape ;
+       sh:targetClass hdf:Dataset ;
+       sh:property [
+           sh:path (hdf:attribute hdf:name) ;
+           sh:hasValue "units" ;
+           sh:message "Record the units of this dataset." ;
+       ] .
+
+Run the check before sharing the file. The report tells you whether the
+requirements are met and identifies any HDF5 paths that need attention.
 
 .. code-block:: python
 
    from h5rdmtoolbox.validation import validate
-   report = validate("measurement.h5", "shapes.ttl")
+
+   report = validate("example.h5", "shapes.ttl")
    print(report.conforms)
    for violation in report.violations:
        print(violation.hdf_path, violation.messages)
@@ -22,17 +52,3 @@ with contextual data predicates. Opt in to scalar values with
 Invalid input and engine failures raise exceptions; a failed constraint returns
 a nonconforming report. Open file handles stay open and caller graphs are not
 modified. Ontology inference defaults to ``none`` and can be enabled explicitly.
-
-Example shape requiring every dataset to have a name:
-
-.. code-block:: turtle
-
-   @prefix sh: <http://www.w3.org/ns/shacl#> .
-   @prefix hdf: <http://purl.allotrope.org/ontologies/hdf5/1.8#> .
-   @prefix ex: <https://example.org/> .
-   ex:NamedDataset a sh:NodeShape; sh:targetClass hdf:Dataset;
-       sh:property [sh:path hdf:name; sh:minCount 1] .
-
-Use qualified counts for required dataset paths, ``sh:or``/``sh:in`` for
-alternatives, and SHACL-SPARQL for conditional cross-object requirements. The
-regressions in ``tests/ld/test_validation.py`` provide executable examples.

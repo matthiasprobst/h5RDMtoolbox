@@ -7,4 +7,13 @@ file. A lazy result from a file opened with ``decode_calibration=True`` retains
 that scientific read setting.
 
 For indexing and discovery across collections, use :doc:`../catalog/index`.
-The MongoDB adapter has been removed in 3.0.
+
+Find datasets stored in degrees Celsius in the file from the
+:doc:`quickstart <../../quickstart>` and read each match:
+
+.. code-block:: python
+
+   from h5rdmtoolbox.database import FileDB
+
+   for dataset in FileDB("example.h5").find({"units": "degree_Celsius"}, objfilter="dataset"):
+       print(dataset.name, dataset[:].values)

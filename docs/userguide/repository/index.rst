@@ -1,15 +1,34 @@
-Repository
-==========
+Share data on Zenodo
+====================
 
-As part of the `h5rdmtoolbox` a repository is understood as an (online) storage place for data.
-It assigns a unique identifier to the data deposit and provides a way to retrieve the data set by its identifier.
-The `repository` module provides interfaces to different repositories. An abstract class `RepositoryInterface` is
-implemented. It defines the methods that a repository interface has to implement. Currently, only the Zenodo repository
-interface is implemented. It is a popular choice among scientists. Please feel free to contribute other repository
-interfaces.
+Deposit the HDF5 file and its metadata together so others can find, cite,
+and reuse the measurements. The :doc:`quickstart <../../quickstart>` produces
+``example.h5`` and a JSON-LD description, ``example.jsonld``. Before uploading,
+check the files and choose a title, creator list, license, and access settings
+for the deposit.
 
-Validate files explicitly with the
-SHACL service before upload when a publication workflow requires validation.
-Importing the toolbox or a catalog does not initiate publication or load Zenodo
-credentials. Live integration tests require the documented upload opt-in and a
-Sandbox token; ordinary tests use mocked remote operations.
+Use ``ZenodoRecord`` to create or open a draft, set its metadata, and upload the
+files. The example creates a draft in the Zenodo Sandbox. Set
+``ZENODO_SANDBOX_API_TOKEN`` to your Sandbox token and replace the example
+creator with your own details.
+
+.. code-block:: python
+
+   from h5rdmtoolbox.repository.zenodo import ZenodoRecord
+
+   record = ZenodoRecord(sandbox=True)
+   record.set_metadata({
+       "title": "Room temperature readings",
+       "version": "1.0.0",
+       "description": "Four room temperature readings in degrees Celsius.",
+       "creators": [{"name": "Example, Alex"}],
+       "upload_type": "dataset",
+   })
+   record.upload_file("example.h5", auto_map_hdf=False)
+   record.upload_file("example.jsonld")
+   print(record.uploads_url)
+
+The example uploads the metadata file you already exported. Review the draft
+in Zenodo before publishing. A published deposit provides a DOI for citing the
+data. To retrieve an existing deposit, open ``ZenodoRecord`` with its record ID
+or DOI URL and call ``download_file(filename)``.

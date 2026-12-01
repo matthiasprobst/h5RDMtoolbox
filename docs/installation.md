@@ -1,11 +1,18 @@
 # Installation
 
-Python 3.11 through 3.14 is supported. The current documentation describes the
-unreleased 3.0 API. To work with this version, clone the repository, check out the
-3.0 development branch, and install from the repository root:
+Python 3.11 through 3.14 is supported. This guide describes the 3.0 beta.
+With the beta dependency available, install from the root of the 3.0 checkout:
 
 ```bash
 python -m pip install -e .
+```
+
+The toolbox requires `ontolutils==1.0.0b1`. If that version is unavailable from
+your package index, place a matching checkout of `ontology-utils` alongside
+`h5RDMtoolbox` and install both together from the toolbox root:
+
+```bash
+python -m pip install -e ../ontology-utils -e .
 ```
 
 Optional dependencies can be installed with the following extras:
@@ -17,6 +24,7 @@ Optional dependencies can be installed with the following extras:
 | `test` | Test and analysis dependencies | `python -m pip install -e ".[test]"` |
 | `docs` | Sphinx documentation tools | `python -m pip install -e ".[docs]"` |
 
-`python -m pip install h5RDMtoolbox` installs the published release. Use its
-versioned documentation for existing 2.x workflows, or follow the
-[migration guide](migration-3.md) to adapt them to 3.0.
+Try the [quick start](quickstart.md) after installing the beta.
+
+To install the published release, run `python -m pip install h5RDMtoolbox` and
+use the [documentation for that release](https://h5rdmtoolbox.readthedocs.io/).

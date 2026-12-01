@@ -11,7 +11,7 @@ both `H5RDMTOOLBOX_RUN_ZENODO_UPLOAD_TESTS=1` and `ZENODO_SANDBOX_API_TOKEN`.
 Ordinary CI has neither write tokens nor cleanup permissions. Mock-based cleanup
 checks only permit explicitly supplied owned deposition IDs.
 
-- `tests/test_readme_examples.py` executes the actual README code and compares RDF.
+- `tests/test_readme_examples.py` runs the README quick start and RDF export, and checks the metadata validation guide.
 - `tests/ld/test_validation.py` tests layout replacements and zero-payload reads.
 - `tests/wrapper/test_decoders.py` and `tests/database/test_calibration_policy.py`
   check calibrated/raw values and per-file/lazy policy propagation.

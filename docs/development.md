@@ -1,8 +1,14 @@
 # Development
 
-The package provides scientific HDF5 I/O, RDF, explicit SHACL validation,
-local discovery, catalogs, and Zenodo publication. Install the development
-checkout before running tests or editing the source.
+The package supports FAIR research data management with scientific HDF5 I/O,
+RDF, SHACL validation, local discovery, catalogs, and Zenodo publication.
+See the [3.0 verification record](verification-3.md) for measurements and test results.
+
+```{toctree}
+:hidden:
+
+verification-3
+```
 
 ## Local ontolutils beta
 

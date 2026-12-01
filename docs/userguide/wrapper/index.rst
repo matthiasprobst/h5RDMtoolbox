@@ -2,7 +2,13 @@ Scientific HDF5 I/O
 ===================
 
 ``File``, ``Group`` and ``Dataset`` extend h5py with metadata-aware xarray reads.
-Set attributes explicitly; validation is a separate operation.
+The :doc:`quickstart <../../quickstart>` shows how to store measurements with
+ordinary HDF5 attributes and work with those measurements as labeled arrays.
+Add dimension scales to record where or when samples were taken.
+
+Keep calibration factors alongside the original signal to make processing
+reproducible. Here a factor of two and an offset of three meters turn the raw
+readings into calibrated lengths:
 
 .. code-block:: python
 
