@@ -74,8 +74,11 @@ h5tbx ld dump example.h5 -o example.jsonld --file-uri https://example.org/room-t
 
 If you use the package in your work, cite the software using its version-specific
 [reserved Zenodo DOI for version 3.0.0b1](https://doi.org/10.5281/zenodo.24625901).
-A related paper is published in the
-journal [inggrid](https://www.inggrid.org/article/id/4028/). Thank you!
+
+The 2024 paper describes an earlier version of h5RDMtoolbox. It presents the
+core ideas that still guide the project, including how HDF5 and metadata
+support FAIR research data management throughout the data lifecycle.
+[Read the paper in ing.grid](https://www.inggrid.org/article/id/4028/).
 
 Alternatively or additionally, you can consult the `CITATION.cff` file.
 
