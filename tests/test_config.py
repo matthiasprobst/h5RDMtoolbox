@@ -1,10 +1,41 @@
 """Unit tests for h5rdmtoolbox.config"""
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, BrokenBarrierError
+from types import SimpleNamespace
+
 import pytest
 
 import h5rdmtoolbox as h5tbx
-from h5rdmtoolbox import File
+from h5rdmtoolbox import File, _cfg
 from h5rdmtoolbox.wrapper import core
+
+
+def test_concurrent_first_use_returns_one_configured_registry(monkeypatch):
+    callers_ready = Barrier(2)
+    duplicate_initialization = Barrier(2)
+    monkeypatch.setattr(_cfg, "ureg", None)
+
+    def registry_factory(**kwargs):
+        try:
+            duplicate_initialization.wait(timeout=1)
+        except BrokenBarrierError:
+            pass
+        return SimpleNamespace(formatter=SimpleNamespace(default_format=None))
+
+    def first_use():
+        callers_ready.wait(timeout=5)
+        registry = h5tbx.get_ureg()
+        return registry, registry.formatter.default_format
+
+    monkeypatch.setattr(_cfg, "UnitRegistry", registry_factory)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first, second = [future.result(timeout=10) for future in (
+            executor.submit(first_use), executor.submit(first_use)
+        )]
+
+    assert first[0] is second[0]
+    assert first[1] == second[1] == h5tbx.get_config("ureg_format")
 
 
 def test_compression_defaults_can_be_restored(tmp_path):

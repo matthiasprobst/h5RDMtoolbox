@@ -1,8 +1,11 @@
 """package configuration. largely based on xarray's configuration concept. no credits taken!"""
-from pint import UnitRegistry
+from threading import Lock
 from typing import Dict, Union
 
+from pint import UnitRegistry
+
 ureg = None
+_ureg_lock = Lock()
 
 
 def is_valid_logger_level(level: Union[str, int]):
@@ -88,9 +91,12 @@ def get_config(key=None):
 
 
 def get_ureg() -> UnitRegistry:
-    """get unit registry"""
+    """Return the shared, lazily initialized Pint registry."""
     global ureg
     if ureg is None:
-        ureg = UnitRegistry(force_ndarray_like=True)
-        ureg.formatter.default_format = CONFIG["ureg_format"]
+        with _ureg_lock:
+            if ureg is None:
+                registry = UnitRegistry(force_ndarray_like=True)
+                registry.formatter.default_format = CONFIG["ureg_format"]
+                ureg = registry
     return ureg

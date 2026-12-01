@@ -1,11 +1,14 @@
 """SHACL contracts replacing layout rules, using ordinary h5py files."""
 import json
+from io import BytesIO
 from unittest.mock import patch
 
 import h5py
 import numpy as np
 import pytest
 import rdflib
+
+import h5rdmtoolbox as h5tbx
 from rdflib.compare import isomorphic
 
 from h5rdmtoolbox.ld import get_ld
@@ -101,6 +104,34 @@ def test_path_and_open_file_mapping_parity(tmp_path):
         assert validate(handle, shapes()).conforms
         assert handle.id.valid
     assert (None, EX.title, rdflib.Literal('Measurement')) in by_path
+
+
+def test_open_toolbox_file_uses_raw_hdf5_for_export_and_validation():
+    with BytesIO() as buffer, h5tbx.File(buffer, "w", decode_calibration=True) as handle:
+        group = handle.create_group("measurements")
+        scalar = group.create_dataset("scalar", data=3, attrs={"units": "m"})
+        scale = group.create_dataset("scale", data=2.)
+        scalar.attach_data_scale_and_offset(scale, None)
+        scalar.attrs["description", EX.description] = "A stored measurement"
+        scalar.rdf.data_predicate = EX.value
+        group.create_dataset("array", data=[4, 5])
+
+        metadata = get_ld(handle, include_scalar_values=False)
+        assert (None, EX.description, rdflib.Literal("A stored measurement")) in metadata
+        assert (None, EX.value, None) not in metadata
+        assert (None, HDF.value, None) not in metadata
+
+        with_values = get_ld(handle, skipND=2)
+        assert (None, EX.value, rdflib.Literal(3)) in with_values
+        assert (None, HDF.value, rdflib.Literal([4, 5])) in with_values
+        rules = shapes('''
+            ex:StoredValue a sh:NodeShape; sh:targetSubjectsOf ex:description;
+                sh:property [ sh:path ex:value; sh:hasValue 3 ] .
+        ''')
+        assert not validate(handle, rules).conforms
+        assert validate(handle, rules, include_scalar_values=True).conforms
+        assert handle.id.valid
+        assert scalar[()].item() == 6.
 
 
 def test_graph_inputs_are_not_modified_and_ontology_is_explicit():

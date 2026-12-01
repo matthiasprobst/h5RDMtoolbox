@@ -15,9 +15,11 @@ class LHDFObject:
     open the file manually, but still wants to work with the dataset.
     """
 
-    def __init__(self, obj: Union[h5py.Group, h5py.Dataset]):
+    def __init__(self, obj: Union[h5py.Group, h5py.Dataset], *, decode_calibration: Optional[bool] = None):
         self.filename = pathlib.Path(obj.file.filename)
-        self.decode_calibration = bool(getattr(obj, "decode_calibration", False))
+        if decode_calibration is None:
+            decode_calibration = bool(getattr(obj, "decode_calibration", False))
+        self.decode_calibration = decode_calibration
         self._attrs = dict(obj.attrs)
         self.name = obj.name
         self._file = None
@@ -72,17 +74,17 @@ class LHDFObject:
 class LGroup(LHDFObject):
     """Lazy Group"""
 
-    def __init__(self, obj: h5py.Group):
-        super().__init__(obj)
+    def __init__(self, obj: h5py.Group, *, decode_calibration: Optional[bool] = None):
+        super().__init__(obj, decode_calibration=decode_calibration)
 
         self._children = {}
         for k, v in obj.items():
             if isinstance(v, h5py.Group):
-                self._children[k] = LGroup(v)
+                self._children[k] = LGroup(v, decode_calibration=self.decode_calibration)
                 if ' ' not in k and not hasattr(self, k):
                     setattr(self, k, self._children[k])
             elif isinstance(v, h5py.Dataset):
-                self._children[k] = LDataset(v)
+                self._children[k] = LDataset(v, decode_calibration=self.decode_calibration)
                 if ' ' not in k and not hasattr(self, k):
                     setattr(self, k, self._children[k])
 
@@ -99,8 +101,8 @@ class LGroup(LHDFObject):
 class LDataset(LHDFObject):
     """Lazy Dataset"""
 
-    def __init__(self, obj: h5py.Dataset):
-        super().__init__(obj)
+    def __init__(self, obj: h5py.Dataset, *, decode_calibration: Optional[bool] = None):
+        super().__init__(obj, decode_calibration=decode_calibration)
         # self.name = obj.name  # parent class already has this
         self.ndim = obj.ndim
         self.shape = obj.shape
@@ -122,7 +124,7 @@ class LDataset(LHDFObject):
             self._coords = list(_coords)
         for dim in obj.dims:
             for i in range(len(dim)):
-                self._coords.append(lazy(dim[i]))
+                self._coords.append(_lazy(dim[i], decode_calibration=self.decode_calibration))
         self._file = None
 
     def __repr__(self):
@@ -167,16 +169,20 @@ LazyInput = Union[h5py.Group, h5py.Dataset, LHDFObject, List[Union[h5py.Group, h
 
 def lazy(h5obj: LazyInput) -> Optional[Union[List[LazyObject], LHDFObject, LazyObject]]:
     """Make a lazy object from a h5py object"""
+    return _lazy(h5obj)
+
+
+def _lazy(h5obj: LazyInput, *, decode_calibration: Optional[bool] = None):
     if isinstance(h5obj, (LDataset, LGroup)):
         return h5obj
     if isinstance(h5obj, list):
-        return [lazy(i) for i in h5obj]
+        return [_lazy(i, decode_calibration=decode_calibration) for i in h5obj]
     if h5obj is None:
         return None
     if isinstance(h5obj, h5py.Group):
-        return LGroup(h5obj)
+        return LGroup(h5obj, decode_calibration=decode_calibration)
     elif isinstance(h5obj, h5py.Dataset):
-        return LDataset(h5obj)
+        return LDataset(h5obj, decode_calibration=decode_calibration)
     # elif isinstance(h5obj, (tuple, list)):
     #     # expecting h5obj=(filename, obj_name)
     #     with h5py.File(h5obj[0]) as h5:

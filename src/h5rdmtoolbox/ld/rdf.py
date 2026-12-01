@@ -497,8 +497,10 @@ class RDFManager:
                     common_objects = item_set
                 else:
                     common_objects = common_objects.intersection(item_set)
-        from h5rdmtoolbox.database.lazy import lazy
-        return [lazy(c) for c in common_objects]
+        from h5rdmtoolbox.database.lazy import _lazy
+
+        decode_calibration = getattr(self.parent, "decode_calibration", None)
+        return _lazy(list(common_objects), decode_calibration=decode_calibration)
 
     @property
     def type(self) -> Union[str, List[str], None]:

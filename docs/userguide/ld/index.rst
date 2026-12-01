@@ -10,6 +10,8 @@ With RDF, you can describe files, groups, datasets, and attributes using
 vocabularies relevant to your field. The structural graph describes the HDF5
 hierarchy, dimensions, and datatypes. The contextual graph captures the meaning
 you add through annotations. Use ``ld.get_ld`` to work with either graph in Python.
+Pass a file path or an open file. If you request dataset values for RDF export
+or validation, the graph uses the stored values in HDF5.
 
 .. _validate-metadata:
 

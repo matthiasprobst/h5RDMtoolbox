@@ -1,12 +1,13 @@
 import logging
 import pathlib
-import sys
 import unittest
 from typing import List
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 import rdflib
+from rdflib.compare import isomorphic
 from ontolutils import M4I, SCHEMA
 from ontolutils import QUDT_UNIT
 from h5rdmtoolbox.models import dcat
@@ -26,6 +27,27 @@ for h in logger.handlers:
     h.setLevel(logging.INFO)
 
 __this_dir__ = pathlib.Path(__file__).parent
+CATALOG_TTL = __this_dir__ / "data/catalog.ttl"
+
+
+@pytest.fixture
+def catalog_downloads(monkeypatch):
+    catalog = rdflib.Graph().parse(CATALOG_TTL, format="turtle")
+    payloads = {}
+    for url in catalog.objects(predicate=rdflib.DCAT.downloadURL):
+        if str(url).endswith(".ttl/content"):
+            graph = rdflib.Graph()
+            graph.add((url, SCHEMA.description, rdflib.Literal("Local test metadata")))
+            payloads[str(url)] = graph.serialize(format="turtle", encoding="utf-8")
+
+    def get(url, **kwargs):
+        response = Mock()
+        response.iter_content.return_value = [payloads[url]]
+        return response
+
+    download = Mock(side_effect=get)
+    monkeypatch.setattr("h5rdmtoolbox.catalog.utils.requests.get", download)
+    return download, set(payloads)
 
 
 def get_temperature_data_by_date(db, date: str) -> List[FederatedQueryResult]:
@@ -75,7 +97,8 @@ def get_temperature_data_by_date(db, date: str) -> List[FederatedQueryResult]:
 class TestGenericLinkedDatabase(unittest.TestCase):
 
     @pytest.fixture(autouse=True)
-    def isolated_paths(self, tmp_path):
+    def isolated_paths(self, tmp_path, catalog_downloads):
+        self.download, self.metadata_urls = catalog_downloads
         self.working_dir = tmp_path / "local-db"
         self.data_dir = tmp_path / "data"
         self.data_dir.mkdir()
@@ -99,7 +122,7 @@ class TestGenericLinkedDatabase(unittest.TestCase):
             )
 
     def test_dcat_catalog_read_and_write(self):
-        catalog_ttl = __this_dir__ / "data/catalog.ttl"
+        catalog_ttl = CATALOG_TTL
         self.assertTrue(catalog_ttl.exists())
 
         working_dir = self.working_dir
@@ -120,65 +143,16 @@ class TestGenericLinkedDatabase(unittest.TestCase):
         cat = _query_catalog_from_rdf_store(in_memory_store)
         ttl = cat.serialize("ttl")
 
-        expected = """@prefix dcat: <http://www.w3.org/ns/dcat#> .
-@prefix dcterms: <http://purl.org/dc/terms/> .
-@prefix foaf: <http://xmlns.com/foaf/0.1/> .
-@prefix m4i: <http://w3id.org/nfdi4ing/metadata4ing#> .
-@prefix prov: <http://www.w3.org/ns/prov#> .
-@prefix schema: <https://schema.org/> .
-
-<https://example.org/catalogs/test_catalog> a dcat:Catalog ;
-    dcterms:creator <https://orcid.org/0000-0001-8729-0482> ;
-    dcterms:description "A test catalog for unit testing." ;
-    dcterms:title "Test Catalog" ;
-    dcat:dataset <https://handle.test.datacite.org/10.5072/zenodo.411647>,
-        <https://handle.test.datacite.org/10.5072/zenodo.411652> ;
-    dcat:version "1.0.0" .
-
-<https://handle.test.datacite.org/10.5072/zenodo.411647> a dcat:Dataset ;
-    dcterms:description "First test dataset." ;
-    dcterms:identifier "2023-11-07-14-03-39_run" ;
-    dcterms:title "Dataset 1" ;
-    dcat:distribution <https://sandbox.zenodo.org/api/records/411647/files/2023-11-07-14-03-39_run.hdf/content>,
-        <https://sandbox.zenodo.org/api/records/411647/files/2023-11-07-14-03-39_run.ttl/content> .
-
-<https://handle.test.datacite.org/10.5072/zenodo.411652> a dcat:Dataset ;
-    dcterms:description "First test dataset." ;
-    dcterms:identifier "2023-11-07-18-45-45_run" ;
-    dcterms:title "Dataset 2" ;
-    dcat:distribution <https://sandbox.zenodo.org/api/records/411652/files/2023-11-07-18-45-45_run.hdf/content>,
-        <https://sandbox.zenodo.org/api/records/411652/files/2023-11-07-18-45-45_run.ttl/content> .
-
-<https://orcid.org/0000-0001-8729-0482> a prov:Person ;
-    m4i:orcidId <https://orcid.org/0000-0001-8729-0482> ;
-    foaf:firstName "Matthias" ;
-    foaf:lastName "Probst" ;
-    schema:affiliation <https://ror.org/04t3en479> .
-
-<https://sandbox.zenodo.org/api/records/411647/files/2023-11-07-14-03-39_run.hdf/content> a dcat:Distribution ;
-    dcterms:title "2023-11-07-14-03-39_run.hdf" ;
-    dcat:downloadURL <https://sandbox.zenodo.org/api/records/411647/files/2023-11-07-14-03-39_run.hdf/content> ;
-    dcat:mediaType <https://www.iana.org/assignments/media-types/application/x-hdf> .
-
-<https://sandbox.zenodo.org/api/records/411647/files/2023-11-07-14-03-39_run.ttl/content> a dcat:Distribution ;
-    dcterms:title "2023-11-07-14-03-39_run.ttl" ;
-    dcat:downloadURL <https://sandbox.zenodo.org/api/records/411647/files/2023-11-07-14-03-39_run.ttl/content> ;
-    dcat:mediaType <https://www.iana.org/assignments/media-types/text/turtle> .
-
-<https://sandbox.zenodo.org/api/records/411652/files/2023-11-07-18-45-45_run.hdf/content> a dcat:Distribution ;
-    dcterms:title "2023-11-07-18-45-45_run.hdf" ;
-    dcat:downloadURL <https://sandbox.zenodo.org/api/records/411652/files/2023-11-07-18-45-45_run.hdf/content> ;
-    dcat:mediaType <https://www.iana.org/assignments/media-types/application/x-hdf> .
-
-<https://sandbox.zenodo.org/api/records/411652/files/2023-11-07-18-45-45_run.ttl/content> a dcat:Distribution ;
-    dcterms:title "2023-11-07-18-45-45_run.ttl" ;
-    dcat:downloadURL <https://sandbox.zenodo.org/api/records/411652/files/2023-11-07-18-45-45_run.ttl/content> ;
-    dcat:mediaType <https://www.iana.org/assignments/media-types/text/turtle> .
-
-"""
         actual_graph = rdflib.Graph().parse(data=ttl, format="turtle")
-        expected_graph = rdflib.Graph().parse(data=expected, format="turtle")
-        self.assertTrue(set(expected_graph).issubset(actual_graph))
+        expected_graph = rdflib.Graph().parse(data=cm.catalog.serialize("ttl"), format="turtle")
+        self.assertTrue(isomorphic(actual_graph, expected_graph))
+        self.assertEqual(self.download.call_count, len(self.metadata_urls))
+        self.assertEqual({call.args[0] for call in self.download.call_args_list}, self.metadata_urls)
+        for url in self.metadata_urls:
+            self.assertIn(
+                (rdflib.URIRef(url), SCHEMA.description, rdflib.Literal("Local test metadata")),
+                in_memory_store.graph,
+            )
 
     def test_rdf_and_data_stores(self):
         # write test data
@@ -227,7 +201,7 @@ class TestGenericLinkedDatabase(unittest.TestCase):
         working_dir = self.working_dir
         working_dir.mkdir(parents=True, exist_ok=True)
 
-        catalog_ttl = __this_dir__ / "data/catalog.ttl"
+        catalog_ttl = CATALOG_TTL
 
         cm = CatalogManager(catalog=catalog_ttl, working_directory=working_dir)
         in_memory_store = InMemoryRDFStore(cm.rdf_directory, formats="ttl")
@@ -237,28 +211,13 @@ class TestGenericLinkedDatabase(unittest.TestCase):
 
         cm.add_hdf_store(data_store)
 
-        self.assertEqual(4785, len(cm.main_rdf_store.graph))
-        cm.main_rdf_store.graph.add(
-            (rdflib.URIRef("https://www.wikidata.org/wiki/Q137525225"), rdflib.RDF.type,
-             rdflib.URIRef("https://www.wikidata.org/wiki/Q137525225"))
-        )
-        self.assertEqual(4785+1, len(cm.main_rdf_store.graph))
-
-        if sys.version_info.minor == 12:
-            # skip adding wikidata store on non-3.12 Python to avoid rate limiting
-            cm.add_wikidata_store(augment_main_rdf_store=True)
-        self.assertEqual(4785+1, len(cm.main_rdf_store.graph))
-
-        res = get_properties("https://www.wikidata.org/wiki/Q137525225").execute(
-            cm.main_rdf_store
-        )
-        self.assertTrue(len(res.data) > 0)
-        self.assertIsInstance(cm.catalog, dcat.Catalog)
-
         main_rdf_store: RDFStore = cm.main_rdf_store
         hdf_store: DataStore = cm.hdf_store
 
-        self.assertEqual(4786, len(cm.main_rdf_store.graph))
+        for url in self.metadata_urls:
+            result = get_properties(url).execute(main_rdf_store)
+            self.assertFalse(result.data.empty)
+        self.assertIsInstance(cm.catalog, dcat.Catalog)
 
         self.assertIsInstance(main_rdf_store, MetadataStore)
         self.assertIsInstance(main_rdf_store, InMemoryRDFStore)
@@ -283,7 +242,7 @@ class TestGenericLinkedDatabase(unittest.TestCase):
         self.assertEqual(res.description, "Selects all triples")
 
         self.assertIsInstance(res, QueryResult)
-        self.assertEqual(4794, len(res.data))
+        self.assertEqual(len(main_rdf_store.graph), len(res.data))
 
         main_rdf_store.upload_file(__this_dir__ / "data/metadata.jsonld")
         self.assertTrue((self.data_dir / "random_velocity_data.h5").exists())

@@ -9,7 +9,8 @@ Fixtures isolate data/cache/log directories and restore configuration. Use
 Wikidata requires `H5RDMTOOLBOX_RUN_WIKIDATA_TESTS=1`; live Zenodo uploads require
 both `H5RDMTOOLBOX_RUN_ZENODO_UPLOAD_TESTS=1` and `ZENODO_SANDBOX_API_TOKEN`.
 Ordinary CI has neither write tokens nor cleanup permissions. Mock-based cleanup
-checks only permit explicitly supplied owned deposition IDs.
+checks only permit explicitly supplied owned deposition IDs. Catalog
+download tests use local RDF payloads served by mocked HTTP responses.
 
 - `tests/test_readme_examples.py` runs the README quick start and RDF export, and checks the metadata validation guide.
 - `tests/ld/test_validation.py` tests layout replacements and zero-payload reads.

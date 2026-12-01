@@ -1,4 +1,5 @@
 import pathlib
+from contextlib import nullcontext
 from typing import Dict, Optional, Union
 
 import h5py
@@ -77,7 +78,7 @@ def _resolve_metadata_filename(
 
 
 def get_ld(
-        hdf_filename: Union[str, pathlib.Path],
+        hdf_filename: Union[str, pathlib.Path, h5py.File],
         structural: bool = True,
         contextual: bool = True,
         file_uri: Optional[str] = None,
@@ -94,8 +95,8 @@ def get_ld(
 
     Parameters
     ----------
-    hdf_filename : Union[str, pathlib.Path]
-        Path to the HDF5 file.
+    hdf_filename : Union[str, pathlib.Path, h5py.File]
+        HDF5 path or open file. Open files remain available to their callers.
     structural : bool, default=True
         Include structural RDF representing HDF5 groups, datasets, and attributes.
     contextual : bool, default=True
@@ -121,12 +122,16 @@ def get_ld(
     """
     _validate_file_uri(file_uri)
 
-    from contextlib import nullcontext
-
     if include_scalar_values is not None:
         skipND = 1 if include_scalar_values else 0
     scalar_values = bool(skipND) if include_scalar_values is None else include_scalar_values
-    handle = nullcontext(hdf_filename) if isinstance(hdf_filename, h5py.File) else h5py.File(hdf_filename, "r")
+    if isinstance(hdf_filename, h5py.File):
+        # A plain view accesses stored attributes and values. Explicitly closing
+        # that view would also invalidate objects on the caller's open file.
+        plain_file = hdf_filename if type(hdf_filename) is h5py.File else h5py.File(hdf_filename.id)
+        handle = nullcontext(plain_file)
+    else:
+        handle = h5py.File(hdf_filename, "r")
     with handle as h5:
         graph = _build_ld_graph(
             h5,

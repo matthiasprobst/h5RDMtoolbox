@@ -38,7 +38,7 @@ def test_live_upload_requires_opt_in_and_token(pytester, monkeypatch, opt_in, to
     assert (pytester.path / "upload-executed").exists() == (expected == "passed")
 
 
-@pytest.mark.parametrize("opt_in,expected", [(None, "skipped"), ("1", "passed")])
+@pytest.mark.parametrize("opt_in,expected", [(None, "skipped"), ("0", "skipped"), ("1", "passed")])
 def test_live_read_requires_explicit_opt_in(pytester, monkeypatch, opt_in, expected):
     monkeypatch.delenv("H5RDMTOOLBOX_RUN_ZENODO_READ_TESTS", raising=False)
     if opt_in is not None:
