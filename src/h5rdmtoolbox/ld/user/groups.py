@@ -5,6 +5,7 @@ import numpy as np
 import rdflib
 from ontolutils.namespacelib import SCHEMA
 
+from h5rdmtoolbox.ld._traversal import walk_links
 from h5rdmtoolbox.ld.rdf import PROTECTED_ATTRIBUTE_NAMES
 from h5rdmtoolbox.ld.user.attributes import process_attribute
 from h5rdmtoolbox.ld.user.datasets import process_dataset
@@ -14,11 +15,19 @@ from ..rdf import RDFManager
 
 
 def process_group(*, group, graph, rdf_mappings, blank_node_iri_base: Optional[str] = None,
-                  include_scalar_values=True, _ancestors=None):
+                  include_scalar_values=True):
+    for visit in walk_links(group):
+        if visit.is_cycle:
+            continue
+        if isinstance(visit.target, h5py.Group):
+            _add_group_triples(visit.target, graph, rdf_mappings, blank_node_iri_base)
+        elif isinstance(visit.target, h5py.Dataset):
+            process_dataset(dataset=visit.target, graph=graph, rdf_mappings=rdf_mappings,
+                            blank_node_iri_base=blank_node_iri_base, include_scalar_values=include_scalar_values)
+
+
+def _add_group_triples(group, graph, rdf_mappings, blank_node_iri_base):
     group_uri = get_obj_bnode(group, blank_node_iri_base)
-    ancestors = set() if _ancestors is None else _ancestors
-    group_id = group["/"].id if isinstance(group, h5py.File) else group.id
-    ancestors.add(group_id)
 
     for ak, av in group.attrs.items():
         if ak not in PROTECTED_ATTRIBUTE_NAMES:
@@ -101,18 +110,3 @@ def process_group(*, group, graph, rdf_mappings, blank_node_iri_base: Optional[s
                     rdf_subject
                 )
             )
-
-    # Iterate through items in the group
-    for name in group:
-        sub_group_or_dataset = group.get(name)
-        if isinstance(sub_group_or_dataset, h5py.Group):
-            if sub_group_or_dataset.id in ancestors:
-                continue
-            process_group(group=sub_group_or_dataset, graph=graph, rdf_mappings=rdf_mappings,
-                          blank_node_iri_base=blank_node_iri_base, include_scalar_values=include_scalar_values,
-                          _ancestors=ancestors)
-
-        elif isinstance(sub_group_or_dataset, h5py.Dataset):
-            process_dataset(dataset=sub_group_or_dataset, graph=graph, rdf_mappings=rdf_mappings,
-                            blank_node_iri_base=blank_node_iri_base, include_scalar_values=include_scalar_values)
-    ancestors.remove(group_id)
