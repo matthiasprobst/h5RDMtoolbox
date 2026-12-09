@@ -68,6 +68,8 @@ also accept the existing `COORDINATES` attribute and ordinary HDF5 scales.
 
 Use `validation.validate(source, shapes)` with paths, open files, or RDF graphs.
 The default graph contains structure and metadata, without dataset payload reads.
+Structural and contextual RDF each use a separate pass through the shared HDF5
+link traversal in `ld/_traversal.py`. Each projection emits its own triples.
 Structural RDF follows resolvable links and records a cycle as an edge to the
 ancestor group. Contextual RDF visits each noncyclic alias path once. Neither
 traversal emits triples for dangling links.
