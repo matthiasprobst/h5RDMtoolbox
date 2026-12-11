@@ -56,7 +56,9 @@ or configures application logging. Application directories are created on explic
 use; cache cleanup is explicit. Calibration is selected per open file with
 `decode_calibration=False` by default and is preserved by lazy query results.
 Non-scalar calibration operands must match the signal dimensions and labels
-on the axes they use. A signal slice selects the corresponding operand samples.
+on the axes they use. A signal slice selects the corresponding operand samples. Scientific reads,
+coordinate reconstruction and calibration share the stored axis names and
+selectors through `science/_selection.py`.
 
 ## Validation and storage contracts
 

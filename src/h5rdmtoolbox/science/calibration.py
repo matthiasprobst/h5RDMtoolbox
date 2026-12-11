@@ -1,37 +1,23 @@
 """dataset decoders"""
 
-import json
-
 import h5py
 import numpy as np
 import xarray as xr
 import pint_xarray  # registers the xarray Pint accessor
 
+from ._selection import DimensionSelection
 from .. import consts, protected_attributes
 from .._cfg import get_config, get_ureg
 
 
 def _select_calibration_operand(operand, dataset, selection, signal):
     """Apply the signal selection to the corresponding calibration axes."""
-    if protected_attributes.XARRAY_COORDINATES in dataset.attrs:
-        dims = json.loads(dataset.attrs.raw[protected_attributes.XARRAY_COORDINATES])["dims"]
-    else:
-        dims = [
-            axis[0].name.rsplit("/", 1)[-1] if len(axis) else f"dim_{index}"
-            for index, axis in enumerate(dataset.dims)
-        ]
-    selectors = list(selection if isinstance(selection, tuple) else (selection,))
-    if any(index is Ellipsis for index in selectors):
-        ellipsis = next(i for i, index in enumerate(selectors) if index is Ellipsis)
-        selectors[ellipsis:ellipsis + 1] = [slice(None)] * (dataset.ndim - len(selectors) + 1)
-    selectors.extend([slice(None)] * (dataset.ndim - len(selectors)))
-    indices = dict(zip(dims, selectors))
-    sizes = dict(zip(dims, dataset.shape))
+    sizes = dict(zip(selection.dims, dataset.shape))
     for dim in operand.dims:
         if dim not in sizes or operand.sizes[dim] != sizes[dim]:
             raise ValueError(f"Calibration axis {dim!r} does not match the full signal axis.")
-    operand = operand.isel({dim: indices[dim] for dim in operand.dims})
-    retained = [dim for dim in dims if not isinstance(indices[dim], (int, np.integer))]
+    operand = operand.isel({dim: selection.by_dim[dim] for dim in operand.dims})
+    retained = selection.retained_dims
     renamed = dict(zip(retained, signal.dims))
     return operand.rename({dim: renamed[dim] for dim in operand.dims if renamed[dim] != dim})
 
@@ -81,6 +67,9 @@ def scale_and_offset_decoder(xarr: xr.DataArray, ds: h5py.Dataset, selection=Non
     if scale is None and offset is None:
         return xarr
 
+    if selection is not None and not isinstance(selection, DimensionSelection):
+        selection = DimensionSelection(ds, selection)
+
     scale_array = _read_calibration_operand(xarr, ds, scale, selection) if scale is not None else None
     offset_array = _read_calibration_operand(xarr, ds, offset, selection) if offset is not None else None
     with xr.set_options(keep_attrs=True, arithmetic_join="exact"):
@@ -93,47 +82,35 @@ def scale_and_offset_decoder(xarr: xr.DataArray, ds: h5py.Dataset, selection=Non
     return xarr.copy(data=decoded.data).assign_attrs(decoded.attrs)
 
 
-def dataset_value_decoder(func):
-    """decorator during slicing of dataset"""
-
-    def wrapper(*args, **kwargs):
-        """wrapper that decodes the xarray.DataArray object"""
-        ds = args[0]
-        assert isinstance(ds, h5py.Dataset)
-        kwargs.update(links_as_strings=True)
-        xarr = func(*args, **kwargs)
-
-        parent_slice = args[1]
-
-        if not isinstance(xarr, xr.DataArray):
-            return xarr
-
-        anc_ds = ds.ancillary_datasets
-        if anc_ds:
-            for name, ads in anc_ds.items():
-                xarr = xarr.assign_coords({name: ads[parent_slice]})
-            xarr.attrs[consts.ANCILLARY_DATASET] = [name for name in anc_ds.keys()]
-
-        if get_config('add_provenance'):
-            prov_data = {
-                'HDF': {
-                    'root': dict(ds.rootparent.attrs.raw),
-                    'group': dict(ds.parent.attrs.raw)
-                }
-            }
-            prov_data['HDF']['filename'] = str(ds.hdf_filename.absolute())
-
-            if protected_attributes.PROVENANCE not in xarr.attrs:
-                xarr.attrs[protected_attributes.PROVENANCE] = prov_data
-
-        if xarr.dtype.type is np.str_:
-            return xarr
-
-        if ds.decode_calibration:
-            try:
-                xarr = scale_and_offset_decoder(xarr, ds, parent_slice)
-            except Exception as exc:
-                raise ValueError(f'Cannot decode calibration for dataset "{ds.name}": {exc}') from exc
+def decode_dataset_value(ds, xarr, parent_slice, selection):
+    """Attach ancillary data and provenance, and apply per-file calibration."""
+    if not isinstance(xarr, xr.DataArray):
         return xarr
 
-    return wrapper
+    anc_ds = ds.ancillary_datasets
+    if anc_ds:
+        for name, ads in anc_ds.items():
+            xarr = xarr.assign_coords({name: ads[parent_slice]})
+        xarr.attrs[consts.ANCILLARY_DATASET] = [name for name in anc_ds.keys()]
+
+    if get_config('add_provenance'):
+        prov_data = {
+            'HDF': {
+                'root': dict(ds.rootparent.attrs.raw),
+                'group': dict(ds.parent.attrs.raw)
+            }
+        }
+        prov_data['HDF']['filename'] = str(ds.hdf_filename.absolute())
+
+        if protected_attributes.PROVENANCE not in xarr.attrs:
+            xarr.attrs[protected_attributes.PROVENANCE] = prov_data
+
+    if xarr.dtype.type is np.str_:
+        return xarr
+
+    if ds.decode_calibration:
+        try:
+            xarr = scale_and_offset_decoder(xarr, ds, selection)
+        except Exception as exc:
+            raise ValueError(f'Cannot decode calibration for dataset "{ds.name}": {exc}') from exc
+    return xarr
