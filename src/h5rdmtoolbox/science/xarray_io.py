@@ -16,19 +16,87 @@ def _same_values(stored, incoming):
     return np.array_equal(stored, incoming)
 
 
-def _install_dataset(group, staged_name, name, overwrite):
-    if not overwrite or name not in group:
-        group.move(staged_name, name)
-        return
+class _DataArrayWrite:
+    """Track link and dimension-scale changes until the replacement is installed."""
 
-    backup_name = f"_xarray_backup_{uuid4().hex}"
-    group.move(name, backup_name)
-    try:
-        group.move(staged_name, name)
-    except Exception:
-        group.move(backup_name, name)
-        raise
-    del group[backup_name]
+    def __init__(self, group, name):
+        self.group = group
+        self.name = name
+        self.staged_name = f"_xarray_staged_{uuid4().hex}"
+        self.backup_name = None
+        self.original_link = None
+        self.dataset = None
+        self.created_coordinates = []
+        self.attachments = []
+        self.promoted_scales = []
+
+    def __enter__(self):
+        return self
+
+    def stage(self, **kwargs):
+        self.dataset = self.group.create_dataset(self.staged_name, **kwargs)
+        return self.dataset
+
+    def coordinate(self, name, coord):
+        if name not in self.group:
+            self.created_coordinates.append(name)
+            return self.group.create_dataset(name, data=coord.values, attrs=coord.attrs)
+        return self.group[name]
+
+    def attach_scale(self, axis, scale):
+        if not scale.is_scale:
+            # H5DSset_scale writes CLASS and NAME, including on reused datasets.
+            attrs = scale.attrs.raw
+            saved = {key: (attrs[key], attrs.get_id(key).dtype)
+                     for key in ("CLASS", "NAME") if key in attrs}
+            self.promoted_scales.append((scale, saved))
+            scale.make_scale()
+        dimension = self.dataset.dims[axis]
+        self.attachments.append((dimension, scale))
+        dimension.attach_scale(scale)
+
+    def install(self, overwrite):
+        if overwrite and self.name in self.group:
+            # Keep even the last hard link recoverable if deleting the backup fails
+            # after HDF5 has already unlinked it. Soft and external links retain
+            # their descriptors so rollback restores their original semantics.
+            link = self.group.get(self.name, getlink=True)
+            self.original_link = self.group[self.name] if isinstance(link, h5py.HardLink) else link
+            self.backup_name = f"_xarray_backup_{uuid4().hex}"
+            self.group.move(self.name, self.backup_name)
+        self.group.move(self.staged_name, self.name)
+        installed = self.group[self.name]
+        if self.backup_name is not None:
+            del self.group[self.backup_name]
+        return installed
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if exc_type is None:
+            return
+
+        for dimension, scale in reversed(self.attachments):
+            if any(attached.id == scale.id for attached in dimension.values()):
+                dimension.detach_scale(scale)
+        for scale, saved in reversed(self.promoted_scales):
+            attrs = scale.attrs.raw
+            for key in ("CLASS", "NAME"):
+                if key in attrs:
+                    del attrs[key]
+                if key in saved:
+                    value, dtype = saved[key]
+                    attrs.create(key, value, dtype=dtype)
+
+        if self.staged_name in self.group:
+            del self.group[self.staged_name]
+        elif self.dataset is not None and self.name in self.group and self.group[self.name].id == self.dataset.id:
+            del self.group[self.name]
+        if self.backup_name is not None and self.backup_name in self.group:
+            self.group.move(self.backup_name, self.name)
+        elif self.original_link is not None and self.name not in self.group:
+            self.group[self.name] = self.original_link
+        for name in reversed(self.created_coordinates):
+            if name in self.group:
+                del self.group[name]
 
 
 def read_dataarray(dataset, data, selection, attrs, coordinate_attrs):
@@ -95,26 +163,17 @@ class HDFArrayAccessor:
                     raise ValueError(f"Coordinate {coord_name!r} has different values in {group.name!r}.")
 
         attrs = {**kwargs.pop("attrs", {}), **array.attrs}
-        staged_name = f"_xarray_staged_{uuid4().hex}"
-        created_coordinates = []
-        attached_scales = []
-        try:
-            dataset = group.create_dataset(staged_name, data=array.data, attrs=attrs, **kwargs)
+        with _DataArrayWrite(group, name) as write:
+            dataset = write.stage(data=array.data, attrs=attrs, **kwargs)
             coord_layout = {}
             for coord_name, coord in array.coords.items():
-                if coord_name not in group:
-                    created_coordinates.append(coord_name)
-                    group.create_dataset(coord_name, data=coord.values, attrs=coord.attrs)
-                coord_dataset = group[coord_name]
+                coord_dataset = write.coordinate(coord_name, coord)
                 if coord_dataset.name == name or coord_dataset.name == group.name.rstrip("/") + "/" + name:
                     raise ValueError(f"Dataset {name!r} would replace its own coordinate.")
                 coord_layout[coord_name] = [coord_dataset.name, list(coord.dims)]
                 if coord.dims == (coord_name,):
                     axis = array.get_axis_num(coord_name)
-                    if not coord_dataset.is_scale:
-                        coord_dataset.make_scale()
-                    dataset.dims[axis].attach_scale(coord_dataset)
-                    attached_scales.append((axis, coord_dataset))
+                    write.attach_scale(axis, coord_dataset)
             dataset.attrs.raw[XARRAY_COORDINATES] = json.dumps({
                 "dims": list(array.dims),
                 "coords": coord_layout,
@@ -122,14 +181,4 @@ class HDFArrayAccessor:
             scalar_names = [coord_name for coord_name, coord in array.coords.items() if coord.ndim == 0]
             if scalar_names:
                 dataset.attrs[COORDINATES] = scalar_names
-            _install_dataset(group, staged_name, name, overwrite)
-        except Exception:
-            if staged_name in group:
-                for axis, scale in attached_scales:
-                    dataset.dims[axis].detach_scale(scale)
-                del group[staged_name]
-            for coord_name in reversed(created_coordinates):
-                if coord_name in group:
-                    del group[coord_name]
-            raise
-        return group[name]
+            return write.install(overwrite)

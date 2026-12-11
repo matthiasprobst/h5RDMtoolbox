@@ -60,7 +60,9 @@ on the axes they use. A signal slice selects the corresponding operand samples.
 
 ## Validation and storage contracts
 
-DataArray writes stage the replacement before swapping HDF5 links. Dimension
+DataArray writes stage the replacement before swapping HDF5 links. If a write
+fails, the writer restores the original dataset link and any reused coordinate
+metadata changed by dimension-scale promotion, and removes new coordinates. Dimension
 coordinates remain HDF5 dimension scales. A protected `XARRAY_COORDINATES`
 attribute records dimension names and coordinate paths and dimensions, so
 scalar and auxiliary coordinates can be restored on sliced reads. Readers
