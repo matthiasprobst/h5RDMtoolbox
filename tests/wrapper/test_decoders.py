@@ -125,3 +125,24 @@ def test_aligned_calibration_preserves_shape_units_and_metadata(tmp_path):
         assert set(result.coords) == {"sample"}
         xr.testing.assert_identical(signal[1:], result.isel(sample=slice(1, None)))
         xr.testing.assert_identical(signal[1], result.isel(sample=1))
+
+
+def test_calibrated_coordinate_selection_with_ellipsis(tmp_path):
+    with h5tbx.File(tmp_path / "coordinate-selection.h5", "w", decode_calibration=True) as file:
+        signal = xr.DataArray(
+            np.arange(24).reshape(3, 2, 4), dims=("run", "channel", "time"),
+            coords={"time": [1, 2, 3, 4], "temperature": (("run", "time"), np.arange(12).reshape(3, 4))},
+            attrs={"units": "V"},
+        )
+        file["signal"] = signal
+        file["gain"] = xr.DataArray([1, 2, 3, 4], dims="time", coords={"time": signal.time},
+                                    attrs={"units": "m/V"})
+        dataset = file["signal"]
+        dataset.attach_data_scale_and_offset(file["gain"], None)
+
+        # A fancy selector before an ellipsis must never be compared to the ellipsis.
+        selection = (np.array([0, 2]), ..., np.int64(2))
+        selected = dataset[selection]
+        expected = dataset[()].isel(run=[0, 2], time=2)
+        xr.testing.assert_identical(selected, expected)
+        np.testing.assert_array_equal(selected.values, signal.values[[0, 2], :, 2] * 3)

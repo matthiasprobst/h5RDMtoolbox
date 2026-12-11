@@ -15,7 +15,8 @@ import xarray as xr
 
 from .h5attr import WrapperAttributeManager, pop_hdf_attributes
 from .. import _repr, consts, protected_attributes, protocols
-from ..science.calibration import dataset_value_decoder
+from ..science._selection import DimensionSelection
+from ..science.calibration import decode_dataset_value
 from .._cfg import get_config, get_ureg
 from ..ld import rdf
 from ._shared import (
@@ -499,7 +500,6 @@ class Dataset(h5py.Dataset):
         else:
             super().__setitem__(key, value)
 
-    @dataset_value_decoder
     def __getitem__(
         self, args, new_dtype=None, nparray=False, links_as_strings: bool = False
     ) -> Union[xr.DataArray, np.ndarray]:
@@ -520,51 +520,29 @@ class Dataset(h5py.Dataset):
         if not get_config("return_xarray") or nparray:
             return super().__getitem__(args, new_dtype=new_dtype)
 
-        # check if any entry in args is of type Ellipsis:
-        if any(arg is Ellipsis for arg in args):
-            # substitute Ellipsis with as many slices as needed:
-            args = list(args)
-            ellipsis_index = args.index(Ellipsis)
-            args.pop(ellipsis_index)
-            args[ellipsis_index:ellipsis_index] = [
-                slice(None) for _ in range(self.ndim - len(args))
-            ]
-            args = tuple(args)
+        selection = DimensionSelection(self, args)
+        arr = super().__getitem__(selection.indices, new_dtype=new_dtype)
+        value = self._as_dataarray(arr, selection)
+        return decode_dataset_value(self, value, args, selection)
 
-        arr = super().__getitem__(args, new_dtype=new_dtype)
-
-        if links_as_strings:
-            attrs = dict(self.attrs)
-            for k, v in attrs.copy().items():
-                if isinstance(v, (h5py.Group, h5py.Dataset)):
-                    attrs[k] = v.name
-            ds_attrs = attrs
-        else:
-            ds_attrs = self.attrs
+    def _as_dataarray(self, arr, selection):
+        ds_attrs = dict(self.attrs)
+        for key, value in ds_attrs.items():
+            if isinstance(value, (h5py.Group, h5py.Dataset)):
+                ds_attrs[key] = value.name
 
         attrs = pop_hdf_attributes(ds_attrs)
 
         if protected_attributes.XARRAY_COORDINATES in ds_attrs:
             from ..science.xarray_io import read_dataarray
 
-            return read_dataarray(self, arr, args, attrs, pop_hdf_attributes)
+            return read_dataarray(self, arr, selection, attrs, pop_hdf_attributes)
 
         if "DIMENSION_LIST" in ds_attrs:
             # there are coordinates to attach...
 
-            myargs = [slice(None) for _ in range(self.ndim)]
-            for ia, a in enumerate(args):
-                myargs[ia] = a
-
-            # remember the first dimension name for all axis:
-            dims_names = [
-                d[0].name.rsplit("/")[-1] if len(d) > 0 else f"dim_{ii}"
-                for ii, d in enumerate(self.dims)
-            ]
-
             coords = {}
-
-            for dim, dim_name, arg in zip(self.dims, dims_names, myargs):
+            for dim, dim_name, arg in zip(self.dims, selection.dims, selection.axes):
                 for iax, _ in enumerate(dim):
                     dim_ds = dim[iax]
                     coord_name = dim[iax].name.rsplit("/")[-1]
@@ -595,7 +573,7 @@ class Dataset(h5py.Dataset):
                                 #     [datetime.fromisoformat(t) for t in dim_ds_data.astype(str)]).astype(
                                 #     datetime)
                     if dim_ds_data.ndim == 0:
-                        if isinstance(arg, int):
+                        if isinstance(arg, (int, np.integer)):
                             coords[coord_name] = xr.DataArray(
                                 name=coord_name,
                                 dims=(),
@@ -627,12 +605,6 @@ class Dataset(h5py.Dataset):
                                 attrs=dim_ds_attrs,
                             )
 
-            used_dims = [
-                dim_name
-                for arg, dim_name in zip(myargs, dims_names)
-                if isinstance(arg, (slice, np.ndarray, list))
-            ]
-
             coordinates: Optional[Union[str, List[str]]] = ds_attrs.get(
                 protected_attributes.COORDINATES
             )
@@ -663,7 +635,7 @@ class Dataset(h5py.Dataset):
             return xr.DataArray(
                 name=Path(self.name).stem,
                 data=arr,
-                dims=used_dims,
+                dims=selection.retained_dims,
                 coords=coords,
                 attrs=attrs,
             )

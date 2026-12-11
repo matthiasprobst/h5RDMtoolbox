@@ -33,19 +33,15 @@ def _install_dataset(group, staged_name, name, overwrite):
 
 def read_dataarray(dataset, data, selection, attrs, coordinate_attrs):
     """Restore the dimensions and coordinates for an xarray export."""
-    layout = json.loads(dataset.attrs.raw[XARRAY_COORDINATES])
-    axes = (*selection, *(slice(None),) * (dataset.ndim - len(selection)))
-    by_dim = dict(zip(layout["dims"], axes))
-    reduced = {dim for dim, index in by_dim.items() if isinstance(index, (int, np.integer))}
     coords = {}
-    for name, (path, dims) in layout["coords"].items():
+    for name, (path, dims) in selection.layout["coords"].items():
         coordinate = dataset.rootparent[path]
-        indices = tuple(by_dim[dim] for dim in dims)
+        indices = tuple(selection.by_dim[dim] for dim in dims)
         values = h5py.Dataset.__getitem__(coordinate, indices)
         if coordinate.dtype.kind == "S":
             values = np.asarray(values).astype(str)
         coords[name] = xr.Variable(
-            [dim for dim in dims if dim not in reduced], values,
+            selection.retained(dims), values,
             attrs=coordinate_attrs(coordinate.attrs),
         )
     scalar_paths = dataset.attrs.get(COORDINATES, ())
@@ -64,7 +60,7 @@ def read_dataarray(dataset, data, selection, attrs, coordinate_attrs):
         except UnicodeDecodeError:
             pass
     return xr.DataArray(
-        data, dims=[dim for dim in layout["dims"] if dim not in reduced],
+        data, dims=selection.retained_dims,
         coords=coords, attrs=attrs, name=dataset.name.rsplit("/", 1)[-1],
     )
 
