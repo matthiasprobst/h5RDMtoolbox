@@ -28,6 +28,7 @@ from ._shared import (
     _warn_on_missing_file_uri,
     logger,
 )
+from .._handles import HandlePolicy
 from .group import Group
 
 
@@ -141,7 +142,7 @@ class File(h5py.File, Group):
     ):
         if not isinstance(decode_calibration, bool):
             raise TypeError("decode_calibration must be a bool")
-        self._decode_calibration = decode_calibration
+        self._handles = HandlePolicy(decode_calibration)
         is_fileobj_init = False
         # path is file object:
         if isinstance(name, ObjectID):
@@ -402,11 +403,11 @@ class File(h5py.File, Group):
 
         shutil.copy2(src, _filename)
         self._hdf_filename = _filename
-        return File(_filename, mode=mode, decode_calibration=self.decode_calibration)
+        return self._handles.file(_filename, mode=mode)
 
     def reopen(self, mode: str = "r+") -> None:
         """Open the closed file"""
-        self.__init__(self._hdf_filename, mode=mode)
+        self.__init__(self._hdf_filename, mode=mode, decode_calibration=self.decode_calibration)
 
     @staticmethod
     def open(filename: Union[str, pathlib.Path], mode: str = "r+") -> "File":

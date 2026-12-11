@@ -4,6 +4,7 @@ from typing import Union, List, Dict, Optional
 
 import h5py
 
+from .._handles import HandlePolicy
 from h5rdmtoolbox.protected_attributes import COORDINATES
 from h5rdmtoolbox.protocols import LazyObject
 
@@ -17,12 +18,19 @@ class LHDFObject:
 
     def __init__(self, obj: Union[h5py.Group, h5py.Dataset], *, decode_calibration: Optional[bool] = None):
         self.filename = pathlib.Path(obj.file.filename)
-        if decode_calibration is None:
-            decode_calibration = bool(getattr(obj, "decode_calibration", False))
-        self.decode_calibration = decode_calibration
+        self._handles = HandlePolicy.from_source(obj, decode_calibration)
         self._attrs = dict(obj.attrs)
         self.name = obj.name
         self._file = None
+
+    @property
+    def decode_calibration(self):
+        """Whether reads on this handle apply calibration."""
+        return self._handles.decode_calibration
+
+    @decode_calibration.setter
+    def decode_calibration(self, enabled):
+        self._handles = HandlePolicy(bool(enabled))
 
     def __repr__(self):
         return f'<{self.__class__.__name__} "{self.name}" in "{self.filename}">'
@@ -38,8 +46,7 @@ class LHDFObject:
         return self.name == other.name and self.filename == other_filename and self.attrs == other.attrs
 
     def __enter__(self):
-        from ..wrapper.core import File
-        self._file = File(self.filename, mode="r", decode_calibration=self.decode_calibration)
+        self._file = self._handles.file(self.filename, mode="r")
         return self._file[self.name]
 
     def __exit__(self, exc_type, exc_val, exc_tb):
@@ -79,12 +86,8 @@ class LGroup(LHDFObject):
 
         self._children = {}
         for k, v in obj.items():
-            if isinstance(v, h5py.Group):
-                self._children[k] = LGroup(v, decode_calibration=self.decode_calibration)
-                if ' ' not in k and not hasattr(self, k):
-                    setattr(self, k, self._children[k])
-            elif isinstance(v, h5py.Dataset):
-                self._children[k] = LDataset(v, decode_calibration=self.decode_calibration)
+            if isinstance(v, (h5py.Group, h5py.Dataset)):
+                self._children[k] = self._handles.lazy(v)
                 if ' ' not in k and not hasattr(self, k):
                     setattr(self, k, self._children[k])
 
@@ -124,7 +127,7 @@ class LDataset(LHDFObject):
             self._coords = list(_coords)
         for dim in obj.dims:
             for i in range(len(dim)):
-                self._coords.append(_lazy(dim[i], decode_calibration=self.decode_calibration))
+                self._coords.append(self._handles.lazy(dim[i]))
         self._file = None
 
     def __repr__(self):
@@ -132,8 +135,7 @@ class LDataset(LHDFObject):
         return f'<LDataset "{self.name}" in "{self.filename}" attrs=({attrs_str})>'
 
     def __getitem__(self, item):
-        from ..wrapper.core import File
-        with File(self.filename, mode="r", decode_calibration=self.decode_calibration) as h5:
+        with self._handles.file(self.filename, mode="r") as h5:
             return h5[self.name][item]
 
     @property
@@ -141,13 +143,11 @@ class LDataset(LHDFObject):
         return self._coords
 
     def isel(self, **indexers):
-        from ..wrapper.core import File
-        with File(self.filename, mode="r", decode_calibration=self.decode_calibration) as h5:
+        with self._handles.file(self.filename, mode="r") as h5:
             return h5[self.name].isel(**indexers)
 
     def sel(self, **coords):
-        from ..wrapper.core import File
-        with File(self.filename, mode="r", decode_calibration=self.decode_calibration) as h5:
+        with self._handles.file(self.filename, mode="r") as h5:
             return h5[self.name].sel(**coords)
 
     # def find(self, flt: Union[Dict, str],
