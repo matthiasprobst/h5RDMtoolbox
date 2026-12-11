@@ -160,30 +160,23 @@ class RepositoryInterface(abc.ABC):
                     metamapper: Optional[Callable[[Union[str, pathlib.Path]], pathlib.Path]] = None,
                     auto_map_hdf: bool = True,
                     **metamapper_kwargs):
-        """Upload a file to the repository. A metamapper function can be provided optionally. It
-        extracts metadata from the target file and also uploads it to the repository. This feature is especially
-        useful for large files and especially for HDF5 files. Although the method call is very basic and does not
-        further specify the metamapper function behaviour, the intended output (meta) file should be a JSON-LD
-        file for the sake of interoperability. Ultimately, the metadata file should be downloaded first by the user
-        interested in the repository data, in order to understand the file content. This avoids downloading a very
-        large file, which might not be needed.
+        """Upload a file and, when requested, its metadata.
 
-        Implementation details/requirements for the metamapper function:
-        - Takes the filename as first argument. Other kwargs may be provided via metamapper_kwargs
-        - Must return the filename of the metadata file
+        The metamapper takes a filename and returns the path to a metadata file.
+        Use JSON-LD so readers can inspect HDF5 metadata before downloading
+        the measurements.
 
-        Parameter
-        --------
-        filename: Union[str, pathlib.Path]
-            The filename of the file to be uploaded.
-        metamapper: Optional[None, Callable[[Union[str, pathlib.Path]], pathlib.Path]]
-            A function that extracts metadata from the target file and stores it in a file. The filename of the
-            metadata file is returned by the function. If None, no metadata is extracted.
-        auto_map_hdf: bool=True
-            Whether to automatically use the default metamapper function for HDF5 files. If True and the filename
-            is scanned for its suffix ('.h5', '.hdf', '.hdf5'), the default metamapper function is used (hdf2jsonld).
-        metamapper_kwargs: dict
-            Additional keyword arguments for the metamapper function.
+        Parameters
+        ----------
+        filename : str or pathlib.Path
+            Path to the file to upload.
+        metamapper : callable, optional
+            Function that writes metadata for the file.
+        auto_map_hdf : bool, default True
+            Use the default JSON-LD mapper for .h5, .hdf and .hdf5 files when
+            the caller omits the metamapper.
+        **metamapper_kwargs
+            Keyword arguments passed to the mapper.
 
         """
         if not pathlib.Path(filename).exists():

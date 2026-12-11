@@ -1,4 +1,4 @@
-"""Write xarray data and its coordinate relationships to HDF5."""
+"""Read and write xarray DataArrays and their coordinates in HDF5."""
 
 import json
 from uuid import uuid4
@@ -17,7 +17,7 @@ def _same_values(stored, incoming):
 
 
 class _DataArrayWrite:
-    """Track link and dimension-scale changes until the replacement is installed."""
+    """Stage a DataArray write and undo link and scale changes if it fails."""
 
     def __init__(self, group, name):
         self.group = group
@@ -57,9 +57,8 @@ class _DataArrayWrite:
 
     def install(self, overwrite):
         if overwrite and self.name in self.group:
-            # Keep even the last hard link recoverable if deleting the backup fails
-            # after HDF5 has already unlinked it. Soft and external links retain
-            # their descriptors so rollback restores their original semantics.
+            # An open dataset survives removal of its last hard link. For a soft
+            # or external link, rollback needs the link descriptor itself.
             link = self.group.get(self.name, getlink=True)
             self.original_link = self.group[self.name] if isinstance(link, h5py.HardLink) else link
             self.backup_name = f"_xarray_backup_{uuid4().hex}"

@@ -1,4 +1,4 @@
-"""lazy objects. user can work with datasets and groups without having to open the file him/her-self"""
+"""Access HDF5 groups and datasets by filename and object path."""
 import pathlib
 from typing import Union, List, Dict, Optional
 
@@ -9,10 +9,9 @@ from h5rdmtoolbox.protocols import LazyObject
 
 
 class LHDFObject:
-    """Lazy HDF object. This object is a proxy for an HDF object (dataset or group) that returns data
-    on-demand. This means, that the file is opened when the object is accessed and closed when the object
-    is no longer needed. This is useful for working with large files, where the user does not want to
-    open the file manually, but still wants to work with the dataset.
+    """Reopen the file on demand to access a group or dataset.
+
+    Use the handle as a context manager to keep the file open across reads.
     """
 
     def __init__(self, obj: Union[h5py.Group, h5py.Dataset], *, decode_calibration: Optional[bool] = None):

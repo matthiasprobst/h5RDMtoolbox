@@ -556,8 +556,7 @@ class Group(h5py.Group):
             dataset is attached the return object is a xr.Dataset object, which additionally
             includes the flag data array.
         attrs : dict, optional
-            Allows to set attributes directly after dataset creation. Default is
-            None, which is an empty dict
+            Attributes to set on the new dataset. The default adds none.
         **kwargs : dict, optional
             Additional keyword arguments that are passed
             to the parent function.

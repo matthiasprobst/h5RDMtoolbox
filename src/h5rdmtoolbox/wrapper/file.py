@@ -32,13 +32,7 @@ from .group import Group
 
 
 class File(h5py.File, Group):
-    """Main wrapper around h5py.File.
-
-    Adds additional features and methods to h5py.File in order to streamline the work with
-    HDF5 files with explicit metadata and per-file scientific read settings.
-
-
-    .. note:: All features from h5py packages are preserved.
+    """Open an HDF5 file with h5py and configure calibration for its datasets.
 
 
     Parameters

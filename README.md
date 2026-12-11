@@ -1,10 +1,9 @@
 # HDF5 Research Data Management Toolbox
 
-h5RDMtoolbox is a Python package that helps scientists make their HDF5 data
-**Findable, Accessible, Interoperable, and Reusable (FAIR)**. It supports the
-research data lifecycle from planning and collecting measurements to analyzing,
-sharing, and reusing them. Keep values, units, coordinates, and descriptions
-together so that you and your collaborators can understand the data later.
+h5RDMtoolbox stores measurements, units, coordinates, and descriptions together
+in HDF5. Use it to analyze labeled data with xarray, check metadata with SHACL,
+and publish files on Zenodo. These workflows support Findable, Accessible,
+Interoperable, and Reusable (FAIR) research data.
 
 ## Installation
 
@@ -40,9 +39,9 @@ further analysis.
 
 ## Make your metadata easier to share
 
-When you're ready to share, you can give an existing attribute a standard
-meaning. Here, `https://schema.org/description` tells other tools what the
-description represents.
+Assign an RDF predicate to tell other tools how to interpret an attribute.
+Here, `https://schema.org/description` identifies the temperature dataset's
+description.
 
 ```python
 with h5tbx.File("example.h5", "r+") as h5:
@@ -80,9 +79,7 @@ core ideas that still guide the project, including how HDF5 and metadata
 support FAIR research data management throughout the data lifecycle.
 [Read the paper in ing.grid](https://www.inggrid.org/article/id/4028/).
 
-Alternatively or additionally, you can consult the `CITATION.cff` file.
-
-Here is the BibTeX entry:
+See `CITATION.cff` for the software citation. To cite the paper, use this BibTeX entry:
 
 ```
 @article{probst2024h5rdmtoolbox,

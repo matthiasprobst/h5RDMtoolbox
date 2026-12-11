@@ -262,11 +262,10 @@ def download_file(
 
 
 class DownloadFileManager:
-    """Manager for downloading files. By registering checksums and filenames, the manager can be used to
-    download files from a remote location. The manager will check if the file is already downloaded and if the
-    checksum matches. If the file is not downloaded, it will be downloaded and the checksum will be checked.
+    """Cache downloaded files by filename and checksum.
 
-    This class is a singleton, hence only one instance can be created."""
+    All callers share one download manager.
+    """
 
     _instance = None
 

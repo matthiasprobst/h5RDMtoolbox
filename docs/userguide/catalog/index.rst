@@ -3,8 +3,7 @@
 Discover data in catalogs
 =========================
 
-Use a catalog to search dataset descriptions across a collection. A catalog
-record can describe what a dataset contains and point to where it is available.
+Search a catalog for dataset descriptions and download locations.
 Install the ``catalog`` extra to work with local RDF and remote SPARQL stores.
 
 To search for room temperature records, load the JSON-LD export from the
