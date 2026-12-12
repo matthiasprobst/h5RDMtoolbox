@@ -115,7 +115,7 @@ def _query_catalog_from_rdf_store(rdf_store: RDFStore) -> dcat.Catalog:
 
 
 class CatalogManager:
-    """Catalog managerclass to manage multiple metadata and data stores.
+    """Manage the metadata and data stores for a DCAT catalog.
 
     Attributes:
         catalog (dcat.Catalog): The DCAT catalog representing the datasets.

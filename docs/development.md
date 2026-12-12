@@ -62,13 +62,16 @@ selectors through `science/_selection.py`.
 
 ## Validation and storage contracts
 
-DataArray writes stage the replacement before swapping HDF5 links. If a write
-fails, the writer restores the original dataset link and any reused coordinate
-metadata changed by dimension-scale promotion, and removes new coordinates. Dimension
-coordinates remain HDF5 dimension scales. A protected `XARRAY_COORDINATES`
-attribute records dimension names and coordinate paths and dimensions, so
-scalar and auxiliary coordinates can be restored on sliced reads. Readers
-also accept the existing `COORDINATES` attribute and ordinary HDF5 scales.
+The DataArray writer stages the new dataset before replacing the original link.
+If the write fails, it restores the original link and removes coordinates it
+created. If it promoted a reused coordinate to a dimension scale, it also
+restores that coordinate's original `CLASS` and `NAME` attributes.
+
+The writer stores dimension coordinates as HDF5 dimension scales. The protected
+`XARRAY_COORDINATES` attribute records the array's dimension names and each
+coordinate's path and dimensions. The reader uses these to reconstruct scalar
+and auxiliary coordinates on sliced reads. It also reads the existing
+`COORDINATES` attribute and ordinary HDF5 dimension scales.
 
 Use `validation.validate(source, shapes)` with paths, open files, or RDF graphs.
 The default graph contains structure and metadata, without dataset payload reads.

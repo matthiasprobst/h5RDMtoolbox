@@ -438,8 +438,7 @@ class Dataset(h5py.Dataset):
         return self[tuple([_make_ascending(v) for v in sl.values()])]
 
     def sel(self, method=None, **coords):
-        """Select data based on coordinates and specific value(s). This is useful if the index
-        is not known. Only works for a single dimension and for method 'exact'."""
+        """Select samples by coordinate value. Use method="nearest" for the closest match."""
         av_coord_datasets = self.coords
         isel = {}
         for coord_name, coord_values in coords.items():

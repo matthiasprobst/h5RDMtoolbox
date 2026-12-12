@@ -569,7 +569,7 @@ class RDFManager:
 
     @data_predicate.setter
     def data_predicate(self, data_predicate) -> RDF_Predicate:
-        """Sets the predicate associated with the dataset data. This is useful for JSON-LD export, where the dataset data is represented as a value of a predicate."""
+        """Set the RDF predicate for the dataset value in JSON-LD exports."""
         if not isinstance(data_predicate, str):
             raise TypeError(f'Expecting a string or URL. Got {type(data_predicate)}. Note, that a predicate of '
                             'a group or dataset can only be one value. If you meant to set one or multiple RDF types, '

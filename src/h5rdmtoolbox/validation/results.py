@@ -22,7 +22,7 @@ class Violation:
 
 @dataclass(frozen=True)
 class ValidationResult:
-    """Conformance and the complete standard report; execution errors raise."""
+    """Store the conformance flag and the SHACL report. Validation raises on execution errors."""
 
     conforms: bool
     results_graph: rdflib.Graph

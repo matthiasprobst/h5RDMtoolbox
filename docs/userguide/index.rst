@@ -2,8 +2,7 @@ User guide
 ==========
 
 Start with :doc:`../quickstart` to create a file and analyze a measurement.
-The guides below show how to carry its metadata through validation, sharing,
-and discovery.
+Follow the guides to validate metadata, publish a file on Zenodo, or search a catalog.
 
 .. toctree::
    :maxdepth: 2

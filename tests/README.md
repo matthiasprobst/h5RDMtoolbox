@@ -1,8 +1,8 @@
 # Testing
 
-Install the src-layout project with `python -m pip install -e ".[test]"`.
-Run `python -m pytest --cov=h5rdmtoolbox --cov-report=html` for broad validation,
-or select an affected area. Python 3.11 through 3.14 is supported.
+Use Python 3.11 through 3.14. Install the test dependencies with
+`python -m pip install -e ".[test]"`. Run the full suite with
+`python -m pytest --cov=h5rdmtoolbox --cov-report=html`, or pass a test path to pytest.
 
 Fixtures isolate data/cache/log directories and restore configuration. Use
 `tmp_path` for all generated files. The full suite can read public resources.
