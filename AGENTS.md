@@ -9,7 +9,7 @@ are removed. See [development](docs/development.md) and
 [migration](docs/migration-3.md).
 
 - Check `git status --short --branch` before editing and preserve existing work.
-- Work on `feature/3.0-core`, based on main. Never commit on main.
+- Work on a task branch based on main. Never commit on main.
 - Before every staging operation and commit, verify the agreed branch with
   `git branch --show-current`; stop on another branch or detached HEAD.
 - Stage explicit paths or reviewed hunks. Inspect `git diff --cached` and run
