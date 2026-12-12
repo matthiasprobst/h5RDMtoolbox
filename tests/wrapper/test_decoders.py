@@ -1,6 +1,8 @@
 """Check scale/offset values and the boundary between storage and decoded data."""
 
+import h5py
 import numpy as np
+import rdflib
 import pytest
 import xarray as xr
 
@@ -73,15 +75,49 @@ def test_calibration_is_per_open_file_and_propagates(tmp_path):
         assert decoded["nested/signal"].attrs["DATA_SCALE"] == "/nested/scale"
 
 
+def test_read_independently_written_measurement(tmp_path):
+    filename = tmp_path / "instrument.h5"
+    with h5py.File(filename, "w") as instrument:
+        time = instrument.create_dataset("time", data=[0, 5])
+        time.make_scale("time")
+        time.attrs["units"] = "s"
+        pressure = instrument.create_dataset("pressure", data=[0, 1000])
+        pressure.dims[0].attach_scale(time)
+        pressure.attrs["units"] = "count"
+        pressure.attrs["description"] = "Chamber air pressure"
+        pressure.attrs["RDF_PREDICATE"] = '{"description": "https://schema.org/description"}'
+        gain = instrument.create_dataset("gain", data=0.01)
+        gain.attrs["units"] = "kPa/count"
+        pressure.attrs["DATA_SCALE"] = "/gain"
+
+    with h5tbx.File(filename) as raw, h5tbx.File(filename, decode_calibration=True) as decoded:
+        counts = raw["pressure"][:]
+        assert counts.attrs["units"] == "count"
+        np.testing.assert_array_equal(counts.values, [0, 1000])
+        np.testing.assert_array_equal(decoded["pressure"].values[:], [0, 1000])
+        result = decoded["pressure"][:]
+        assert result.dims == ("time",)
+        assert result.time.attrs["units"] == "s"
+        np.testing.assert_array_equal(result.time.values, [0, 5])
+        assert h5tbx.get_ureg().Unit(result.attrs["units"]) == h5tbx.get_ureg().kPa
+        np.testing.assert_allclose(result.values, [0, 10])
+
+    graph = h5tbx.get_ld(filename, structural=False)
+    assert (None, rdflib.URIRef("https://schema.org/description"),
+            rdflib.Literal("Chamber air pressure")) in graph
+
+
 def test_invalid_calibration_fails_only_on_decoded_read(tmp_path):
     filename = tmp_path / "bad-calibration.h5"
     with h5tbx.File(filename, "w") as file:
-        file.create_dataset("signal", data=[1., 2.], attrs={"units": "m", "DATA_SCALE": "/missing"})
+        file.create_dataset("signal", data=[1., 2.], attrs={"units": "m", "DATA_SCALE": "/calibration/missing"})
     with h5tbx.File(filename) as file:
         np.testing.assert_allclose(file["signal"][()].values, [1., 2.])
     with h5tbx.File(filename, decode_calibration=True) as file:
-        with pytest.raises(ValueError, match="Cannot decode calibration"):
+        with pytest.raises(ValueError) as error:
             file["signal"][()]
+        assert "/signal" in str(error.value)
+        assert "/calibration/missing" in str(error.value)
         np.testing.assert_allclose(file["signal"].values[()], [1., 2.])
 
 

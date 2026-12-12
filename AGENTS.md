@@ -110,8 +110,10 @@ imports that exercise package features.
 The full suite can read public resources. Wikidata requires its explicit opt-in.
 Live Zenodo reads require H5RDMTOOLBOX_RUN_ZENODO_READ_TESTS=1.
 Zenodo uploads require both H5RDMTOOLBOX_RUN_ZENODO_UPLOAD_TESTS=1 and
-ZENODO_SANDBOX_API_TOKEN. CI is read-only with no Zenodo write tokens. Never
-reintroduce account-wide cleanup; manual cleanup requires explicit owned IDs.
+ZENODO_SANDBOX_API_TOKEN. Request a metadata companion with
+`auto_map_hdf=True` or a custom `metamapper`. CI is read-only with no Zenodo
+write tokens. Never reintroduce account-wide cleanup. Manual cleanup requires
+explicit owned IDs.
 Report failures and skips. For packaging changes verify the sdist-built wheel
 outside the checkout. Measure startup and first-use costs separately with fresh
 processes and isolated application directories. Capture baseline lint findings

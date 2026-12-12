@@ -158,9 +158,9 @@ class RepositoryInterface(abc.ABC):
     def upload_file(self,
                     filename: Union[str, pathlib.Path],
                     metamapper: Optional[Callable[[Union[str, pathlib.Path]], pathlib.Path]] = None,
-                    auto_map_hdf: bool = True,
+                    auto_map_hdf: bool = False,
                     **metamapper_kwargs):
-        """Upload a file and, when requested, its metadata.
+        """Upload a file and any requested metadata companion.
 
         The metamapper takes a filename and returns the path to a metadata file.
         Use JSON-LD so readers can inspect HDF5 metadata before downloading
@@ -172,7 +172,7 @@ class RepositoryInterface(abc.ABC):
             Path to the file to upload.
         metamapper : callable, optional
             Function that writes metadata for the file.
-        auto_map_hdf : bool, default True
+        auto_map_hdf : bool, default False
             Use the default JSON-LD mapper for .h5, .hdf and .hdf5 files when
             the caller omits the metamapper.
         **metamapper_kwargs

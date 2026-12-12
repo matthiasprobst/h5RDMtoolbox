@@ -24,7 +24,10 @@ def _select_calibration_operand(operand, dataset, selection, signal):
 
 def _read_calibration_operand(signal, dataset, reference, selection):
     if not isinstance(reference, h5py.Dataset):
-        reference = dataset.rootparent[reference]
+        try:
+            reference = dataset.rootparent[reference]
+        except KeyError as exc:
+            raise ValueError(f'Cannot resolve calibration target {reference!r}.') from exc
     operand = reference[()]
     if not isinstance(operand, xr.DataArray):
         operand = xr.DataArray(operand, attrs=dict(reference.attrs))

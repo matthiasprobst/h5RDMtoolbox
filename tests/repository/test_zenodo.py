@@ -391,7 +391,7 @@ class TestZenodo(unittest.TestCase):
         hdf_file_name = orig_hdf_filename.name
         json_name = hdf_file_name.replace('.hdf', '.jsonld')
 
-        z.upload_file(orig_hdf_filename)  # metamapper per default converts to JSONLD file
+        z.upload_file(orig_hdf_filename, auto_map_hdf=True)
         filenames = list(z.files.keys())
         self.assertIn(hdf_file_name, filenames)
         self.assertIn(json_name, filenames)
@@ -448,7 +448,7 @@ class TestZenodo(unittest.TestCase):
         hdf_file_name = orig_hdf_filename.name
         json_name = hdf_file_name.replace('.hdf', '.jsonld')
 
-        z.upload_file(orig_hdf_filename)  # metamapper per default converts to JSONLD file
+        z.upload_file(orig_hdf_filename, auto_map_hdf=True)
         filenames = list(z.files.keys())
         self.assertIn(hdf_file_name, filenames)
         self.assertIn(json_name, filenames)
