@@ -59,6 +59,8 @@ h5tbx ld dump example.h5 -o example.jsonld --file-uri https://example.org/room-t
 
 ## From planning to reuse
 
+For a file another researcher can interpret offline, follow the [calibrated pressure example with a plain h5py reader](docs/userguide/wrapper/index.rst).
+
 | Stage | How h5RDMtoolbox helps |
 | --- | --- |
 | **Plan** | Decide which metadata, units, and coordinates to record. Express shared requirements as SHACL rules. [Metadata and validation](docs/userguide/ld/index.rst) |

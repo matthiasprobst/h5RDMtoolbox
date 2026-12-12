@@ -6,25 +6,53 @@ The :doc:`quickstart <../../quickstart>` shows how to store measurements with
 ordinary HDF5 attributes and work with those measurements as labeled arrays.
 Add dimension scales to record where or when samples were taken.
 
-Keep calibration factors alongside the original signal to make processing
-reproducible. Here a factor of two and an offset of three meters turn the raw
-readings into calibrated lengths:
+Read a calibrated pressure measurement offline
+----------------------------------------------
+
+Run this example in a fresh directory. Store the sensor output in counts, the
+sampling times in seconds, and the gain in kilopascals per count. The time
+dimension scale and gain reference travel with the samples.
 
 .. code-block:: python
 
    import h5rdmtoolbox as h5tbx
+
    with h5tbx.File("measurement.h5", "w") as h5:
-       ds = h5.create_dataset("signal", data=[1., 2.], attrs={"units": "m"})
-       scale = h5.create_dataset("scale", data=2., attrs={"units": ""})
-       offset = h5.create_dataset("offset", data=3., attrs={"units": "m"})
-       ds.attach_data_scale_and_offset(scale, offset)
+       time = h5.create_dataset("time", data=[0, 5], attrs={"units": "s"}, make_scale=True)
+       signal = h5.create_dataset(
+           "pressure", data=[0, 1000], attach_scales=(time,),
+           attrs={"units": "count", "description": "Chamber air pressure"},
+       )
+       gain = h5.create_dataset("gain", data=0.01, attrs={"units": "kPa/count"})
+       signal.attach_data_scale_and_offset(gain, None)
+
    with h5tbx.File("measurement.h5", decode_calibration=True) as h5:
-       assert h5["signal"][()].values.tolist() == [5., 7.]
-       assert h5["signal"].values[()].tolist() == [1., 2.]
+       pressure = h5["pressure"][:]
+       assert pressure.pint.quantify().pint.to("kPa").pint.magnitude.tolist() == [0, 10]
+
+A colleague with only the file and h5py can inspect the same measurement.
+Here the stored gain converts counts directly to kPa, with no offset.
+
+.. code-block:: python
+
+   import h5py
+
+   with h5py.File("measurement.h5", "r") as h5:
+       signal = h5["pressure"]
+       assert signal.attrs["description"] == "Chamber air pressure"
+       assert signal.attrs["units"] == "count"
+       assert signal[:].tolist() == [0, 1000]
+       time = signal.dims[0][0]
+       assert time.name == "/time" and time.attrs["units"] == "s"
+       assert time[:].tolist() == [0, 5]
+       gain = h5[signal.attrs["DATA_SCALE"]]
+       assert gain.attrs["units"] == "kPa/count"
+       assert (signal[:] * gain[()]).tolist() == [0, 10]
 
 Calibration is disabled by default, scoped to each open file, and preserved by
 child objects and lazy query handles. Missing references or incompatible units
-raise errors during decoded reads. Existing files need no conversion.
+raise errors during decoded reads. A missing calibration target is reported with
+the measurement path and the referenced path. Existing files need no conversion.
 
 Dimension scales become xarray coordinates. Use ``sel`` and ``isel`` for
 coordinate/index selection; unit conversion uses the package Pint registry.

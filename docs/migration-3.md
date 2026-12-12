@@ -17,6 +17,12 @@ to structural RDF constraints. Arbitrary Python validation callbacks need manual
 migration; numerical array analysis belongs in scientific analysis code.
 Validation does not modify files or enforce checks during writes or publication.
 
+## Repository uploads
+
+`record.upload_file(path)` now uploads only the selected file. To retain the
+previous automatic JSON-LD upload for HDF5 files, pass `auto_map_hdf=True`.
+An explicit `metamapper` still generates and uploads its companion.
+
 ## Scientific reads
 
 `dataset[...]` returns xarray values with coordinates and metadata.

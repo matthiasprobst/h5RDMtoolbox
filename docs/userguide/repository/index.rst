@@ -24,11 +24,13 @@ creator with your own details.
        "creators": [{"name": "Example, Alex"}],
        "upload_type": "dataset",
    })
-   record.upload_file("example.h5", auto_map_hdf=False)
+   record.upload_file("example.h5")
    record.upload_file("example.jsonld")
    print(record.uploads_url)
 
-The example uploads the metadata file you already exported. Review the draft
+Each call uploads the selected file. To generate and upload a JSON-LD companion
+in one call, use ``record.upload_file("example.h5", auto_map_hdf=True)``.
+Review the draft
 in Zenodo before publishing. A published deposit provides a DOI for citing the
 data. To retrieve an existing deposit, open ``ZenodoRecord`` with its record ID
 or DOI URL and call ``download_file(filename)``.

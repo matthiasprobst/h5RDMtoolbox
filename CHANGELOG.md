@@ -2,6 +2,7 @@
 
 Prepared 2026-11-28. Reserved release DOI: [10.5281/zenodo.24625901](https://doi.org/10.5281/zenodo.24625901).
 
+- Make JSON-LD companion uploads opt-in with `auto_map_hdf=True`.
 - Raise the minimum Python version to 3.11 after Python 3.10 reached end of life.
 - Support Python 3.11 through 3.14, matching the pinned Ontolutils beta.
 - Require explicit opt-ins for live Zenodo reads and uploads on all Python versions.
