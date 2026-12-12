@@ -7,7 +7,7 @@ from typing import Union, Dict, List, Callable, Optional
 from . import query, utils
 from ..interface import HDF5DBInterface
 from ...protocols import LazyDataset, LazyGroup, LazyObject
-from .. import lazy
+from ..._handles import HandlePolicy
 
 
 def basename(name: str) -> str:
@@ -352,6 +352,14 @@ def find(h5obj: Union[h5py.Group, h5py.Dataset],
     ...     # all datasets must be gzip-compressed:
     ...     hdfdb.ObjDB(h5).find({'$compression': 'gzip'}, objfilter='dataset')
     """
+    objects = _matching_objects(h5obj, flt, objfilter, recursive, ignore_attribute_error)
+    results = HandlePolicy.from_source(h5obj, decode_calibration).lazy(objects)
+    if find_one:
+        return next(iter(results), None)
+    return results
+
+
+def _matching_objects(h5obj, flt, objfilter, recursive, ignore_attribute_error):
     if flt == {}:  # just find any!
         flt = {'$name': {'$regex': '.*'}}
     if isinstance(flt, str):  # just find the attribute and don't filter for the value:
@@ -373,14 +381,7 @@ def find(h5obj: Union[h5py.Group, h5py.Dataset],
         _results = _h5find(h5obj, k, v, recursive, objfilter, ignore_attribute_error)
         results.append(_results)
     # only get common results from all results:
-    common_objects = list(set.intersection(*map(set, results)))
-    common_results = lazy._lazy(common_objects, decode_calibration=decode_calibration)
-
-    if find_one:
-        if len(common_results):
-            return common_results[0]
-        return  # Nothing found
-    return common_results
+    return list(set.intersection(*map(set, results)))
 
 
 def distinct(h5obj: Union[h5py.Group, h5py.Dataset],
@@ -432,7 +433,7 @@ class ObjDB(HDF5DBInterface):
     """HDF5 Group or Dataset as a database"""
 
     def __init__(self, obj: Union[h5py.Dataset, h5py.Group]):
-        self._decode_calibration = bool(getattr(obj, "decode_calibration", False))
+        self._handles = HandlePolicy.from_source(obj)
         if isinstance(obj, h5py.Group):
             self.src_obj = h5py.Group(obj.id)
         elif isinstance(obj, h5py.Dataset):
@@ -472,18 +473,8 @@ class ObjDB(HDF5DBInterface):
         ignore_attribute_error : bool
             If True, an AttributeError will be ignored if the attribute is not found.
         """
-        if isinstance(self.src_obj, h5py.Dataset) and recursive:
-            recursive = False
-
-        return find(
-            self.src_obj,
-            flt=flt,
-            objfilter=objfilter,
-            recursive=recursive,
-            find_one=True,
-            ignore_attribute_error=ignore_attribute_error,
-            decode_calibration=self._decode_calibration,
-        )
+        results = self._instance_find(flt, objfilter, recursive, ignore_attribute_error)
+        return next(iter(results), None)
 
     def _instance_find(self,
                        flt: Union[Dict, str],
@@ -492,15 +483,8 @@ class ObjDB(HDF5DBInterface):
                        ignore_attribute_error: bool = False) -> List[LazyObject]:
         if isinstance(self.src_obj, h5py.Dataset) and recursive:
             recursive = False
-        return find(
-            self.src_obj,
-            flt=flt,
-            objfilter=objfilter,
-            recursive=recursive,
-            find_one=False,
-            ignore_attribute_error=ignore_attribute_error,
-            decode_calibration=self._decode_calibration,
-        )
+        objects = _matching_objects(self.src_obj, flt, objfilter, recursive, ignore_attribute_error)
+        return self._handles.lazy(objects)
 
     def _instance_rdf_find(self, *,
                            rdf_subject: Optional[str] = None,
@@ -509,10 +493,8 @@ class ObjDB(HDF5DBInterface):
                            rdf_object: Optional[str] = None,
                            recursive: bool = True) -> Optional[List[Union[LazyDataset, LazyGroup]]]:
         """Find objects based on rdf triples"""
-        from ...wrapper.core import Dataset, Group
-
-        wrapper = Group if isinstance(self.src_obj, h5py.Group) else Dataset
-        src_obj = wrapper(self.src_obj, decode_calibration=self._decode_calibration)
+        wrapper = self._handles.group if isinstance(self.src_obj, h5py.Group) else self._handles.dataset
+        src_obj = wrapper(self.src_obj)
         return src_obj.rdf.find(rdf_subject=rdf_subject,
                                 rdf_type=rdf_type,
                                 rdf_predicate=rdf_predicate,

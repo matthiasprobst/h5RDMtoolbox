@@ -57,3 +57,23 @@ def test_query_group_children_preserve_calibration(calibrated_file):
         root = handle.find_one({"$name": "/"}, objfilter="group")
 
     np.testing.assert_allclose(root["signal"][()].values, [5., 7.])
+
+
+def test_reopen_preserves_calibration(calibrated_file):
+    handle = h5tbx.File(calibrated_file, decode_calibration=True)
+    handle.close()
+    handle.reopen("r")
+    with handle:
+        np.testing.assert_allclose(handle["signal"][()].values, [5., 7.])
+        np.testing.assert_allclose(handle["signal"].values[()], [1., 2.])
+
+
+def test_lazy_dimension_scale_inherits_calibration(calibrated_file):
+    with h5tbx.File(calibrated_file, "r+", decode_calibration=True) as handle:
+        coordinate = handle["signal"]
+        coordinate.make_scale()
+        samples = handle.create_dataset("samples", data=[10., 20.])
+        samples.dims[0].attach_scale(coordinate)
+        lazy_coordinate, = lazy(samples).coords
+
+    np.testing.assert_allclose(lazy_coordinate[()].values, [5., 7.])

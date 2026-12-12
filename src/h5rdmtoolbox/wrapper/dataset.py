@@ -18,6 +18,7 @@ from .. import _repr, consts, protected_attributes, protocols
 from ..science._selection import DimensionSelection
 from ..science.calibration import decode_dataset_value
 from .._cfg import get_config, get_ureg
+from .._handles import HandlePolicy
 from ..ld import rdf
 from ._shared import (
     DatasetValues,
@@ -123,7 +124,7 @@ class Dataset(h5py.Dataset):
     @property
     def decode_calibration(self):
         """Whether scientific reads apply the attached scale and offset."""
-        return self.__dict__.get('_decode_calibration', False)
+        return self._handles.decode_calibration
 
     @property
     def rdf(self):
@@ -159,7 +160,7 @@ class Dataset(h5py.Dataset):
         Group
             Parent group of this dataset"""
 
-        return self._h5grp(super().parent)
+        return self._handles.group(super().parent)
 
     @property
     def rootparent(self) -> "Group":
@@ -206,7 +207,7 @@ class Dataset(h5py.Dataset):
                 return parent[source]
             if isinstance(source, Dataset):
                 return source
-            return self._h5ds(source)
+            return self._handles.dataset(source)
 
         anc_ds = self.attrs.get(consts.ANCILLARY_DATASET, {})
         if anc_ds:
@@ -486,7 +487,7 @@ class Dataset(h5py.Dataset):
                 if len(d) > 0:
                     for i in range(len(d)):
                         if item == os.path.basename(d[i].name):
-                            return self._h5ds(d[i])
+                            return self._handles.dataset(d[i])
         return super().__getattribute__(item)
 
     def __setattr__(self, key, value):
@@ -737,6 +738,8 @@ class Dataset(h5py.Dataset):
     dumps = sdump
 
     def __init__(self, _id, *, decode_calibration=None):
+        if decode_calibration is not None or "_handles" not in self.__dict__:
+            self._handles = HandlePolicy.from_source(_id, decode_calibration)
         if isinstance(_id, h5py.Dataset):
             _id = _id.id
         if isinstance(_id, h5py.h5d.DatasetID):
@@ -748,7 +751,6 @@ class Dataset(h5py.Dataset):
             )
 
         super().__init__(_id)
-        self._decode_calibration = self.__dict__.get("_decode_calibration", False) if decode_calibration is None else bool(decode_calibration)
         self._hdf_filename = Path(self.file.filename)
 
     def set_primary_scale(self, axis, iscale: int):
@@ -777,11 +779,3 @@ class Dataset(h5py.Dataset):
         for i in ils:
             self.dims[axis].attach_scale(backup_scales[i][1])
         logger.debug("new primary scale: %s", self.dims[axis][0])
-
-    def _h5grp(self, obj):
-        from .group import Group
-        return Group(obj, decode_calibration=self.decode_calibration)
-
-    def _h5ds(self, obj):
-        from .dataset import Dataset
-        return Dataset(obj, decode_calibration=self.decode_calibration)

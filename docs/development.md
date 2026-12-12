@@ -54,7 +54,9 @@ resolve contexts, import metadata into HDF5, and build RDF graphs for export.
 No ordinary import creates directories, deletes caches, starts network requests,
 or configures application logging. Application directories are created on explicit
 use; cache cleanup is explicit. Calibration is selected per open file with
-`decode_calibration=False` by default and is preserved by lazy query results.
+`decode_calibration=False` by default and is preserved by lazy query results. The handle policy in `_handles.py` carries
+that setting through child wrappers, dimension scales and lazy file opens.
+Reopening an existing Toolbox file handle also preserves its calibration setting.
 Non-scalar calibration operands must match the signal dimensions and labels
 on the axes they use. A signal slice selects the corresponding operand samples. Scientific reads,
 coordinate reconstruction and calibration share the stored axis names and

@@ -21,6 +21,7 @@ from .h5attr import H5_DIM_ATTRS, WrapperAttributeManager
 from .h5utils import _is_not_valid_natural_name, get_rootparent
 from .. import consts, protocols
 from .._cfg import get_config
+from .._handles import HandlePolicy
 from ..ld import rdf
 from ._shared import Lower, _delattr, _normalize_time_format, assert_filename_existence, logger
 from ..science import xarray_io  # registers the xarray HDF accessor
@@ -55,7 +56,7 @@ class Group(h5py.Group):
     @property
     def decode_calibration(self):
         """Whether scientific reads apply the attached scale and offset."""
-        return self.__dict__.get('_decode_calibration', False)
+        return self._handles.decode_calibration
 
     @property
     def hdf_filename(self) -> pathlib.Path:
@@ -71,15 +72,14 @@ class Group(h5py.Group):
     @property
     def parent(self):
         """Return the parent with the same scientific read policy."""
-        return self._h5grp(super().parent)
+        return self._handles.group(super().parent)
 
     @property
     def rootparent(self):
         """Return the root group instance."""
-        from .file import File
         if self.name == "/":
-            return File(self._id, decode_calibration=self.decode_calibration)
-        return File(get_rootparent(self.parent)._id, decode_calibration=self.decode_calibration)
+            return self._handles.file(self._id)
+        return self._handles.file(get_rootparent(self.parent)._id)
 
     rootgroup = rootparent  # alias
 
@@ -123,6 +123,8 @@ class Group(h5py.Group):
         ]
 
     def __init__(self, _id, *, decode_calibration=None):
+        if decode_calibration is not None or "_handles" not in self.__dict__:
+            self._handles = HandlePolicy.from_source(_id, decode_calibration)
         if isinstance(_id, h5py.Group):
             _id = _id.id
         if isinstance(_id, h5py.h5g.GroupID):
@@ -131,7 +133,6 @@ class Group(h5py.Group):
             raise ValueError(
                 "Could not initialize Group. A h5py.h5f.FileID object must be passed"
             )
-        self._decode_calibration = self.__dict__.get("_decode_calibration", False) if decode_calibration is None else bool(decode_calibration)
         self._hdf_filename = Path(self.file.filename)
 
     def __setitem__(
@@ -154,7 +155,7 @@ class Group(h5py.Group):
         None
         """
         if isinstance(obj, xr.DataArray):
-            return self._h5ds(obj.hdf.to_group(self, name).id)
+            return self._handles.dataset(obj.hdf.to_group(self, name).id)
         if isinstance(obj, (list, tuple)):
             if not isinstance(obj[1], dict):
                 raise TypeError(f"Second item must be type dict but is {type(obj[1])}")
@@ -172,9 +173,9 @@ class Group(h5py.Group):
                     break
         ret = super().__getitem__(name)
         if isinstance(ret, h5py.Dataset):
-            return self._h5ds(ret.id)
+            return self._handles.dataset(ret.id)
         if isinstance(ret, h5py.Group):
-            return self._h5grp(ret.id)
+            return self._handles.group(ret.id)
 
     def values(self):
         """Yield wrapped group/dataset objects."""
@@ -208,10 +209,10 @@ class Group(h5py.Group):
             _item = item.replace("_", " ")
             # item is a Group name?
             if item in [k for k, v in self.items() if isinstance(v, h5py.Group)]:
-                return self._h5grp(self[item].id)
+                return self._handles.group(self[item].id)
             # item is a Dataset name?
             elif item in [k for k, v in self.items() if isinstance(v, h5py.Dataset)]:
-                return self._h5ds(self[item].id)
+                return self._handles.dataset(self[item].id)
             raise AttributeError(item)
             # return super().__getattribute__(item)
         except AttributeError:
@@ -355,7 +356,7 @@ class Group(h5py.Group):
         # new_subgroup = h5py.Group.create_group(self, name, track_order=track_order)
         logger.debug(f'Created group "{name}" at "{self.name}"-level.')
 
-        h5tbxgrp = self._h5grp(subgrp)
+        h5tbxgrp = self._handles.group(subgrp)
         if attrs:
             for k, v in attrs.items():
                 h5tbxgrp.attrs[k] = v
@@ -492,7 +493,7 @@ class Group(h5py.Group):
             ds.attrs[ak] = av
         if rdf_type is not None:
             ds.rdf.type = rdf_type
-        return self._h5ds(ds.id)
+        return self._handles.dataset(ds.id)
 
     def create_dataset(
         self,
@@ -658,14 +659,14 @@ class Group(h5py.Group):
                     )
             attrs.update(data.attrs)
             xrds = data.hdf.to_group(
-                self._h5grp(self),
+                self._handles.group(self),
                 name=name,
                 overwrite=overwrite,
                 compression=compression,
                 compression_opts=compression_opts,
                 attrs=attrs,
             )
-            return self._h5ds(xrds.id)
+            return self._handles.dataset(xrds.id)
 
         if not isinstance(make_scale, (bool, str)):
             raise TypeError(
@@ -736,7 +737,7 @@ class Group(h5py.Group):
                 **kwargs,
             )
 
-        ds = self._h5ds(_ds.id)
+        ds = self._handles.dataset(_ds.id)
 
         if rdf_type is not None:
             ds.rdf.type = rdf_type
@@ -1093,11 +1094,3 @@ class Group(h5py.Group):
         return self.hdfrepr.str_repr(self, hide_uri=hide_uri)
 
     dumps = sdump
-
-    def _h5grp(self, obj):
-        from .group import Group
-        return Group(obj, decode_calibration=self.decode_calibration)
-
-    def _h5ds(self, obj):
-        from .dataset import Dataset
-        return Dataset(obj, decode_calibration=self.decode_calibration)
